@@ -367,14 +367,42 @@ const DietPlans = () => {
   
   // Send diet chart via WhatsApp
   const sendDietChart = async (memberId, assignmentId, memberName) => {
-    if (!confirm(`Send diet chart to ${memberName} via WhatsApp?`)) return;
+    if (!confirm(`Send diet chart with PDF to ${memberName} via WhatsApp?`)) return;
     
     try {
+      setLoading(true);
       const response = await api.post(`/gym/members/${memberId}/diet-plans/${assignmentId}/send`);
-      toast.success('Diet chart sent successfully via WhatsApp');
+      toast.success('Diet chart with PDF sent successfully via WhatsApp 📱');
     } catch (error) {
       console.error('Error sending diet chart:', error);
       toast.error(error.response?.data?.detail || 'Failed to send diet chart');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Download Member Diet Plan PDF
+  const downloadMemberDietPlanPDF = async (memberId, assignmentId, memberName) => {
+    try {
+      setLoading(true);
+      const response = await api.get(`/gym/members/${memberId}/diet-plans/${assignmentId}/pdf`, {
+        responseType: 'blob'
+      });
+      const blob = new Blob([response.data], { type: 'application/pdf' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Diet_Plan_${(memberName || 'Member').replace(/\s+/g, '_')}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+      toast.success('Diet Plan PDF downloaded successfully!');
+    } catch (error) {
+      console.error('Error downloading diet plan PDF:', error);
+      toast.error('Failed to download PDF. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -536,6 +564,25 @@ const DietPlans = () => {
   const downloadDietPlanPDF = async (plan) => {
     setPdfLoading(true);
     try {
+      if (plan?.id) {
+        try {
+          const response = await api.get(`/gym/diet-plans/${plan.id}/pdf`, { responseType: 'blob' });
+          const blob = new Blob([response.data], { type: 'application/pdf' });
+          const url = window.URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.setAttribute('download', `${(plan.name || 'Diet_Plan').replace(/\s+/g, '_')}_Diet_Plan.pdf`);
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          window.URL.revokeObjectURL(url);
+          toast.success('Diet Plan PDF downloaded successfully!');
+          return;
+        } catch (backendErr) {
+          console.warn('Backend PDF endpoint error, falling back to client-side renderer', backendErr);
+        }
+      }
+
       // Get full plan details with meal plan parsed
       const fullPlan = {
         ...plan,
@@ -1319,13 +1366,24 @@ const DietPlans = () => {
                       </p>
                     )}
                   </div>
-                  <button
-                    onClick={() => sendDietChart(selectedMember.id, plan.id, selectedMember.full_name)}
-                    className="bg-green-600 text-white px-3 py-1.5 rounded-lg hover:bg-green-700 transition-colors text-sm flex items-center gap-1"
-                  >
-                    <Send className="h-3 w-3" />
-                    Send Diet Chart
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => downloadMemberDietPlanPDF(selectedMember.id, plan.id, selectedMember.full_name)}
+                      className="bg-white text-gray-700 hover:text-blue-600 hover:bg-gray-50 border border-gray-300 px-3 py-1.5 rounded-lg transition-colors text-sm flex items-center gap-1.5 font-medium shadow-2xs"
+                      title="Download Diet Plan PDF"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      PDF
+                    </button>
+                    <button
+                      onClick={() => sendDietChart(selectedMember.id, plan.id, selectedMember.full_name)}
+                      className="bg-green-600 text-white px-3 py-1.5 rounded-lg hover:bg-green-700 transition-colors text-sm flex items-center gap-1.5 font-medium shadow-2xs"
+                      title="Send Diet Chart with PDF via WhatsApp"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      Send WhatsApp
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
