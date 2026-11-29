@@ -5,8 +5,6 @@ import {
   Calendar, 
   CalendarDays, 
   Search, 
-  Phone, 
-  MessageCircle, 
   ChevronRight, 
   RefreshCw, 
   Download, 
@@ -164,18 +162,6 @@ const ExpiringMembersCard = ({
     toast.success('Expiring members exported!');
   };
 
-  // ─── WhatsApp reminder helper ─────────────────────────────────────────────
-  const getWhatsAppLink = (member) => {
-    const rawPhone = (member.member_phone || '').replace(/[^0-9]/g, '');
-    if (!rawPhone) return null;
-    const phoneWithCode = rawPhone.length === 10 ? '91' + rawPhone : rawPhone;
-    const expiryFormatted = member.end_date 
-      ? new Date(member.end_date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-      : 'soon';
-    
-    const message = `Hello ${member.member_name},\n\nYour ${member.plan_name || 'gym'} membership at ${gymName || 'our gym'} is expiring on ${expiryFormatted}.\n\nPlease renew your membership to continue your workout sessions without any interruption.\n\nThank you!`;
-    return `https://wa.me/${phoneWithCode}?text=${encodeURIComponent(message)}`;
-  };
 
   return (
     <div className="bg-white rounded-xl shadow-sm hover:shadow-md p-4 lg:col-span-2 transition-all flex flex-col justify-between">
@@ -393,7 +379,6 @@ const ExpiringMembersCard = ({
         ) : (
           <div className="space-y-2 mt-2 max-h-[310px] overflow-y-auto pr-1 custom-scrollbar">
             {filteredMembers.map((member) => {
-              const waLink = getWhatsAppLink(member);
               const daysLeft = member.days_left;
               const isUrgent = daysLeft !== undefined && daysLeft <= 3;
               const isToday = daysLeft === 0;
@@ -467,30 +452,8 @@ const ExpiringMembersCard = ({
                     </div>
                   </div>
 
-                  {/* Actions (WhatsApp, Call, Renew) */}
+                  {/* Actions (Renew) */}
                   <div className="flex items-center gap-1.5 ml-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-                    {member.member_phone && (
-                      <a
-                        href={`tel:${member.member_phone}`}
-                        className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-white rounded-md border border-gray-200 transition-colors"
-                        title={`Call ${member.member_name} (${member.member_phone})`}
-                      >
-                        <Phone className="h-3 w-3" />
-                      </a>
-                    )}
-
-                    {waLink && (
-                      <a
-                        href={waLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="p-1.5 text-green-600 hover:text-green-700 hover:bg-green-50 rounded-md border border-green-200 transition-colors"
-                        title="Send WhatsApp renewal reminder"
-                      >
-                        <MessageCircle className="h-3 w-3" />
-                      </a>
-                    )}
-
                     <button
                       onClick={() => {
                         if (onMemberClick) {
