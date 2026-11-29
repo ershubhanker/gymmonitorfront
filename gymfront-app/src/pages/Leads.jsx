@@ -647,7 +647,7 @@ const LeadModal = ({ lead, onClose, onSave }) => {
 
 // ── Lead Row Actions Menu ────────────────────────────────────────────────────
 
-const ActionsMenu = ({ lead, onEdit, onDelete, onStatusChange, onConvert, onQualityChange, onViewProfile, canEdit, canDelete, canConvert }) => {
+const ActionsMenu = ({ lead, onEdit, onDelete, onStatusChange, onConvert, onQualityChange, onViewProfile, onWhatsAppFollowup, canEdit, canDelete, canConvert }) => {
   const [open, setOpen] = useState(false);
   const ref = React.useRef(null);
 
@@ -676,6 +676,14 @@ const ActionsMenu = ({ lead, onEdit, onDelete, onStatusChange, onConvert, onQual
           >
             <User className="h-4 w-4" /> View Profile
           </button>
+          {lead.phone && (
+            <button
+              onClick={() => { onWhatsAppFollowup(); setOpen(false); }}
+              className="flex items-center gap-2 w-full px-4 py-2 text-sm text-green-700 hover:bg-green-50"
+            >
+              <MessageCircle className="h-4 w-4 text-green-600" /> WhatsApp Follow-up
+            </button>
+          )}
           {canEdit && (
             <button
               onClick={() => { onEdit(); setOpen(false); }}
@@ -1070,6 +1078,41 @@ const Leads = () => {
     setShowProfileModal(true);
   };
 
+  const handleWhatsAppFollowup = async (lead) => {
+    if (!lead?.phone) {
+      toast.error('Lead has no phone number');
+      return;
+    }
+    const toastId = toast.loading(`Sending WhatsApp follow-up to ${lead.full_name}...`);
+    try {
+      const res = await api.post(`/gym/leads/${lead.id}/whatsapp-followup`);
+      toast.success(res.data.message || `WhatsApp follow-up sent to ${lead.full_name}!`, { id: toastId });
+      fetchLeads();
+    } catch (err) {
+      console.error('WhatsApp follow-up error:', err);
+      toast.error(err.response?.data?.detail || err.message || 'Failed to send WhatsApp follow-up', { id: toastId });
+    }
+  };
+
+  const handleBulkWhatsAppFollowup = async (leadIds) => {
+    if (!leadIds || leadIds.length === 0) return;
+    if (!window.confirm(`Send WhatsApp follow-up (lead_follow template) to ${leadIds.length} selected lead(s)?`)) return;
+    const toastId = toast.loading(`Sending WhatsApp follow-up to ${leadIds.length} lead(s)...`);
+    try {
+      const res = await api.post('/gym/leads/bulk-whatsapp-followup', { lead_ids: leadIds });
+      if (res.data.success) {
+        toast.success(res.data.message, { id: toastId });
+      } else {
+        toast.error(res.data.message || 'Bulk follow-up failed', { id: toastId });
+      }
+      setSelectedLeads([]);
+      fetchLeads();
+    } catch (err) {
+      console.error('Bulk WhatsApp follow-up error:', err);
+      toast.error(err.response?.data?.detail || err.message || 'Failed to send bulk WhatsApp follow-up', { id: toastId });
+    }
+  };
+
   // Calculate quality stats
   const qualityStats = {
     hot: leads.filter(l => l.lead_quality === 'hot').length,
@@ -1117,6 +1160,16 @@ const Leads = () => {
           <p className="text-sm text-gray-500 mt-0.5">Track and manage incoming gym inquiries</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {selectedLeads.length > 0 && (
+            <button
+              onClick={() => handleBulkWhatsAppFollowup(selectedLeads)}
+              className="flex items-center gap-1.5 bg-green-600 text-white px-3 sm:px-4 py-2 rounded-xl text-sm font-semibold hover:bg-green-700 transition-all shadow-sm"
+              title={`Send WhatsApp follow-up to ${selectedLeads.length} selected leads`}
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span>WhatsApp ({selectedLeads.length})</span>
+            </button>
+          )}
           {selectedLeads.length > 0 && canDeleteLead && (
             <button
               onClick={() => setShowBulkDeleteConfirm(true)}
@@ -1416,6 +1469,14 @@ const Leads = () => {
             </button>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => handleBulkWhatsAppFollowup(selectedLeads)}
+              className="flex items-center gap-1.5 bg-green-600 text-white px-3.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-green-700 transition-all shadow-sm"
+              title={`Send WhatsApp follow-up to ${selectedLeads.length} selected leads`}
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              WhatsApp ({selectedLeads.length})
+            </button>
             {canDeleteLead && (
               <button
                 onClick={() => setShowBulkDeleteConfirm(true)}
@@ -1532,6 +1593,18 @@ const Leads = () => {
                           <div className="flex items-center gap-1.5 text-gray-700">
                             <Phone className="h-3 w-3 text-gray-400" />
                             <span>{lead.phone}</span>
+                            {lead.phone && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleWhatsAppFollowup(lead);
+                                }}
+                                title="Send WhatsApp Follow-up (lead_follow)"
+                                className="p-1 rounded hover:bg-green-100 text-green-600 transition-colors ml-0.5"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </div>
                           {lead.email && (
                             <div className="flex items-center gap-1.5 text-gray-500 text-xs">
@@ -1600,6 +1673,7 @@ const Leads = () => {
                           onConvert={() => handleConvert(lead)}
                           onQualityChange={(q) => handleQualityChange(lead, q)}
                           onViewProfile={() => handleViewProfile(lead)}
+                          onWhatsAppFollowup={() => handleWhatsAppFollowup(lead)}
                           canEdit={canEditLead}
                           canDelete={canDeleteLead}
                           canConvert={canConvertLead}

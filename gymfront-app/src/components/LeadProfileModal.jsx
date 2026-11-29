@@ -47,6 +47,7 @@ const LeadProfileModal = ({ lead, onClose, onUpdate }) => {
   const [updating, setUpdating] = useState(false);
   const [followUpDate, setFollowUpDate] = useState('');
   const [savingFollowUp, setSavingFollowUp] = useState(false);
+  const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
 
   useEffect(() => {
     if (lead) {
@@ -169,6 +170,27 @@ const LeadProfileModal = ({ lead, onClose, onUpdate }) => {
       toast.error('Failed to update quality');
     } finally {
       setUpdating(false);
+    }
+  };
+
+  const handleSendWhatsAppFollowup = async () => {
+    if (!leadDetail?.id) return;
+    if (!leadDetail?.phone) {
+      toast.error('Lead does not have a phone number');
+      return;
+    }
+    setSendingWhatsApp(true);
+    const toastId = toast.loading(`Sending WhatsApp follow-up to ${leadDetail.full_name}...`);
+    try {
+      const res = await api.post(`/gym/leads/${leadDetail.id}/whatsapp-followup`);
+      toast.success(res.data.message || `WhatsApp follow-up sent to ${leadDetail.full_name}!`, { id: toastId });
+      fetchLeadDetail();
+      if (onUpdate) onUpdate();
+    } catch (err) {
+      console.error('WhatsApp follow-up error:', err);
+      toast.error(err.response?.data?.detail || err.message || 'Failed to send WhatsApp follow-up', { id: toastId });
+    } finally {
+      setSendingWhatsApp(false);
     }
   };
 
@@ -375,11 +397,24 @@ const LeadProfileModal = ({ lead, onClose, onUpdate }) => {
                   <span className="text-gray-500">Full Name:</span>
                   <span className="font-medium text-gray-900">{leadDetail.full_name}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between items-center">
                   <span className="text-gray-500">Phone:</span>
-                  <a href={`tel:${leadDetail.phone}`} className="font-medium text-blue-600 hover:underline">
-                    {leadDetail.phone}
-                  </a>
+                  <div className="flex items-center gap-2">
+                    <a href={`tel:${leadDetail.phone}`} className="font-medium text-blue-600 hover:underline">
+                      {leadDetail.phone}
+                    </a>
+                    {leadDetail.phone && (
+                      <button
+                        onClick={handleSendWhatsAppFollowup}
+                        disabled={sendingWhatsApp}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50"
+                        title="Send WhatsApp follow-up using lead_follow template"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5 text-green-600" />
+                        <span>{sendingWhatsApp ? 'Sending...' : 'WhatsApp'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {leadDetail.email && (
                   <div className="flex justify-between">
