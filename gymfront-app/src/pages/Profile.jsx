@@ -305,11 +305,38 @@ const Profile = ({ onNavigate, initialTab }) => {
 
   const handleGymSave = async (e) => {
     e.preventDefault();
+
+    if (!gymForm.name?.trim()) {
+      toast.error('Please enter Gym Name');
+      return;
+    }
+
+    const cleanGymCode = (gymForm.gym_code || '').trim().toUpperCase().replace(/\s/g, '');
+    if (!cleanGymCode) {
+      toast.error('Please enter Gym Code. It is a mandatory field.');
+      return;
+    }
+
+    if (!gymForm.email?.trim()) {
+      toast.error('Please enter Gym Email');
+      return;
+    }
+
+    if (!gymForm.phone?.trim()) {
+      toast.error('Please enter Gym Phone');
+      return;
+    }
+
     setSaving(true);
     
+    const payload = {
+      ...gymForm,
+      gym_code: cleanGymCode,
+    };
+
     try {
       if (gymData) {
-        const response = await api.put('/gym/my-gym', gymForm);
+        const response = await api.put('/gym/my-gym', payload);
         setGymData(response.data);
         setGymForm({
           name: response.data.name || '',
@@ -326,7 +353,7 @@ const Profile = ({ onNavigate, initialTab }) => {
         });
         toast.success('Gym details updated successfully!');
       } else {
-        const response = await api.post('/gym/setup', gymForm);
+        const response = await api.post('/gym/setup', payload);
         setGymData(response.data);
         toast.success('Gym setup completed successfully!');
       }
@@ -672,17 +699,18 @@ const Profile = ({ onNavigate, initialTab }) => {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     <Building2 className="h-4 w-4 inline mr-1" />
-                    Gym Code
+                    Gym Code <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     value={gymForm.gym_code}
                     onChange={(e) => setGymForm({ ...gymForm, gym_code: e.target.value.toUpperCase().replace(/\s/g, '') })}
                     maxLength={20}
+                    required
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 uppercase"
                     placeholder="FITGYM"
                   />
-                  <p className="text-xs text-gray-500 mt-1">Short code/abbreviation for your gym (e.g., FITGYM, GYM001)</p>
+                  <p className="text-xs text-gray-500 mt-1">Short code/abbreviation for your gym (e.g., FITGYM, GYM001). Mandatory field.</p>
                 </div>
 
                 <div>
