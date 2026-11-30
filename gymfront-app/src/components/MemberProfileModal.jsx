@@ -20,10 +20,13 @@ import UpgradePlanModal from './UpgradePlanModal';
 import EditPaymentModal from './EditPaymentModal';
 import CameraCapture from './CameraCapture';
 import { parseUtcDate } from '../utils/dateUtils';
+import { useAuth } from '../context/AuthContext';
 
 // ============================================================
 // HELPER: Properly format currency (ALL AMOUNTS IN RUPEES)
 // ============================================================
+const currencySymbol = '₹';
+
 const formatCurrency = (amount) => {
   if (amount === null || amount === undefined || isNaN(amount)) {
     return '₹0';
@@ -636,6 +639,15 @@ const CategoryFilter = ({ selectedCategory, onSelect, countMap = {} }) => {
 // MAIN COMPONENT
 // ============================================================
 const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [], onClose, onUpdate }) => {
+  let user = null;
+  try {
+    const auth = useAuth();
+    user = auth?.user;
+  } catch (e) {
+    // Fallback if rendered outside AuthProvider
+  }
+  const effectiveCurrencySymbol = user?.currency_symbol || currencySymbol || '₹';
+
   const normalizedInitial = initialMember ? {
     ...initialMember,
     current_membership: initialMember.current_membership || initialMember.activeMembership || null
@@ -1934,10 +1946,11 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
     };
     const config = statusConfig[status] || statusConfig.pending;
     const Icon = config.icon;
+    const label = status ? (status.charAt(0).toUpperCase() + status.slice(1)) : 'Pending';
     return (
       <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${config.color}`}>
         <Icon className="h-3 w-3" />
-        {status?.charAt(0).toUpperCase() + status?.slice(1) || 'Pending'}
+        {label}
       </span>
     );
   };
@@ -2531,12 +2544,16 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
               <button
                 onClick={() => {
                   const memPayment = payments?.find(p => p.membership_id === currentMembership.id) || payments?.[0];
-                  if (memPayment) {
+                  if (memPayment && memPayment.id) {
                     setSelectedPaymentForEdit({
                       ...memPayment,
                       member_name: memPayment.member_name || member?.full_name,
                       member_phone: memPayment.member_phone || member?.phone,
-                      member_plan: memPayment.membership_plan_name || currentMembership?.plan?.name
+                      member_plan: typeof memPayment.membership_plan_name === 'string'
+                        ? memPayment.membership_plan_name
+                        : (typeof memPayment.member_plan === 'string'
+                          ? memPayment.member_plan
+                          : (currentMembership?.plan?.name || 'N/A'))
                     });
                     setShowPaymentEditModal(true);
                   } else {
@@ -4019,7 +4036,11 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                                   ...payment,
                                   member_name: payment.member_name || member?.full_name,
                                   member_phone: payment.member_phone || member?.phone,
-                                  member_plan: payment.membership_plan_name || payment.member_plan || currentMembership?.plan?.name
+                                  member_plan: typeof payment.membership_plan_name === 'string'
+                                    ? payment.membership_plan_name
+                                    : (typeof payment.member_plan === 'string'
+                                      ? payment.member_plan
+                                      : (currentMembership?.plan?.name || 'N/A'))
                                 });
                                 setShowPaymentEditModal(true);
                               }}
@@ -4348,7 +4369,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
               setSelectedPaymentForEdit(null);
             }}
             payment={selectedPaymentForEdit}
-            currencySymbol={currencySymbol}
+            currencySymbol={effectiveCurrencySymbol}
             onPaymentUpdated={async () => {
               await Promise.all([
                 fetchMemberDetails(),

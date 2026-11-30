@@ -46,6 +46,7 @@ import WhatsAppLogs from './WhatsAppLogs';
 import TrainerSchedule from '../components/TrainerSchedule';
 import IrregularMembers from '../components/attendance/IrregularMembers';
 import DietPlans from './DietPlans';
+import WorkoutPlans from './WorkoutPlans';
 import FollowUpPage from '../components/FollowUpPage';
 import AddOns from './AddOns';
 import PTPage from './PTPage';
@@ -1116,6 +1117,7 @@ const Dashboard = () => {
       nav.push({ name: 'Follow-Ups', icon: Calendar, id: 'follow-ups', section: 'management' });
     }
     nav.push({ name: 'Diet Plans', icon: Utensils, id: 'diet-plans', section: 'management' });
+    nav.push({ name: 'Workout Plans', icon: Dumbbell, id: 'workout-plans', section: 'management' });
     
     if (canSeeStaff) {
       nav.push({ name: 'Staff', icon: UserPlus, id: 'staff', section: 'staff' });
@@ -2643,6 +2645,7 @@ const Dashboard = () => {
             />
           )}
           {activeTab === 'diet-plans' && <DietPlans />}
+          {activeTab === 'workout-plans' && <WorkoutPlans />}
           {activeTab === 'irregular-members' && canSeeAttendance && <IrregularMembers />}
           {activeTab === 'profile' && <Profile initialTab={profileInitialTab} onNavigate={(tab) => setActiveTab(tab)} />}
           {activeTab === 'payments' && canSeePayments && <Payments />}

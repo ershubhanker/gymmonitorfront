@@ -75,15 +75,28 @@ export default function EditPaymentModal({
   const origAmount = Math.abs(Number(payment.amount) || 0);
   const currAmount = parseFloat(amount) || 0;
   const diff = currAmount - origAmount;
-  const memberName = payment.member_name || payment.member?.full_name || 'Member';
-  const memberPhone = payment.member_phone || payment.member?.phone;
+  const memberName = typeof payment.member_name === 'string'
+    ? payment.member_name
+    : (typeof payment.member?.full_name === 'string' ? payment.member.full_name : 'Member');
+  const memberPhone = typeof payment.member_phone === 'string' || typeof payment.member_phone === 'number'
+    ? payment.member_phone
+    : (payment.member?.phone || '');
   const planName = typeof payment.member_plan === 'string' 
     ? payment.member_plan 
-    : (payment.membership_plan_name || payment.membership?.plan?.name || payment.plan_name || 'N/A');
-  const txnId = payment.transaction_id || `PAY-${payment.id}`;
+    : typeof payment.member_plan?.name === 'string'
+    ? payment.member_plan.name
+    : typeof payment.membership_plan_name === 'string'
+    ? payment.membership_plan_name
+    : (typeof payment.membership?.plan?.name === 'string' ? payment.membership.plan.name : (typeof payment.plan_name === 'string' ? payment.plan_name : 'N/A'));
+  const txnId = payment.transaction_id || `PAY-${payment.id || 'N/A'}`;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!payment.id) {
+      toast.error('Payment ID is missing');
+      return;
+    }
 
     const numAmount = parseFloat(amount);
     if (isNaN(numAmount) || numAmount <= 0) {

@@ -115,7 +115,9 @@ const DietPlans = () => {
     custom_meal_plan: null,
     restrictions: '',
     goals: '',
-    notes: ''
+    notes: '',
+    send_whatsapp: true,
+    send_member_app: true
   });
   
   const [measurementForm, setMeasurementForm] = useState({
@@ -316,18 +318,55 @@ const DietPlans = () => {
   // Assign diet plan to member
   const assignDietPlan = async (e) => {
     e.preventDefault();
+    
+    // Resolve member ID with fallback
+    let resolvedMemberId = assignmentForm.member_id ? parseInt(assignmentForm.member_id) : null;
+    
+    if ((!resolvedMemberId || isNaN(resolvedMemberId)) && selectedMember?.id) {
+      resolvedMemberId = parseInt(selectedMember.id);
+    }
+    
+    if ((!resolvedMemberId || isNaN(resolvedMemberId)) && searchTerm && searchTerm.trim()) {
+      const q = searchTerm.trim().toLowerCase();
+      const match = members.find(m => 
+        m.id?.toString() === q ||
+        m.full_name?.toLowerCase() === q ||
+        m.phone === q
+      ) || members.find(m => 
+        m.full_name?.toLowerCase().includes(q) ||
+        m.phone?.includes(q)
+      );
+      if (match) {
+        resolvedMemberId = parseInt(match.id);
+        setAssignmentForm(prev => ({ ...prev, member_id: match.id.toString() }));
+      }
+    }
+    
+    if (!resolvedMemberId || isNaN(resolvedMemberId)) {
+      toast.error('Please search and select a member from the dropdown list');
+      return;
+    }
+    
+    const resolvedDietPlanId = parseInt(assignmentForm.diet_plan_id);
+    if (!resolvedDietPlanId || isNaN(resolvedDietPlanId)) {
+      toast.error('Please select a diet plan to assign');
+      return;
+    }
+
     setLoading(true);
     
     try {
       const payload = {
-        member_id: parseInt(assignmentForm.member_id),
-        diet_plan_id: parseInt(assignmentForm.diet_plan_id),
+        member_id: resolvedMemberId,
+        diet_plan_id: resolvedDietPlanId,
         start_date: assignmentForm.start_date,
         end_date: assignmentForm.end_date || null,
         custom_meal_plan: assignmentForm.custom_meal_plan,
         restrictions: assignmentForm.restrictions || null,
         goals: assignmentForm.goals || null,
         notes: assignmentForm.notes || null,
+        send_whatsapp: Boolean(assignmentForm.send_whatsapp),
+        send_member_app: Boolean(assignmentForm.send_member_app),
         assigned_date: new Date().toISOString().split('T')[0]
       };
       
@@ -337,16 +376,33 @@ const DietPlans = () => {
         }
       });
       
-      const response = await api.post(`/gym/members/${payload.member_id}/diet-plans`, payload);
+      const response = await api.post(`/gym/members/${resolvedMemberId}/diet-plans`, payload);
       console.log('Assignment response:', response.data);
       
-      // Check if WhatsApp was sent
-      if (response.data.whatsapp_sent) {
-        toast.success('Diet plan assigned successfully! Diet chart sent via WhatsApp 📱');
+      // Check response delivery statuses
+      const { whatsapp_sent, whatsapp_error, member_app_synced } = response.data || {};
+      const deliveryDetails = [];
+
+      if (assignmentForm.send_whatsapp) {
+        if (whatsapp_sent) {
+          deliveryDetails.push('Sent via WhatsApp 📱');
+        } else {
+          deliveryDetails.push(`WhatsApp failed (${whatsapp_error || 'not sent'}) ⚠️`);
+        }
+      }
+
+      if (assignmentForm.send_member_app) {
+        if (member_app_synced) {
+          deliveryDetails.push('Synced to Member App 📲');
+        } else {
+          deliveryDetails.push('Member App sync pending');
+        }
+      }
+
+      if (deliveryDetails.length > 0) {
+        toast.success(`Diet plan assigned! ${deliveryDetails.join(' & ')}`);
       } else {
-        const errorMsg = response.data.whatsapp_error || 'Unknown error';
-        toast.success(`Diet plan assigned successfully! But WhatsApp message failed: ${errorMsg}`);
-        console.warn('WhatsApp send failed:', errorMsg);
+        toast.success('Diet plan assigned successfully!');
       }
       
       setShowAssignModal(false);
@@ -489,15 +545,36 @@ const DietPlans = () => {
 
   const resetAssignmentForm = () => {
     setAssignmentForm({
-      member_id: '',
+      member_id: selectedMember ? selectedMember.id.toString() : '',
       diet_plan_id: '',
       start_date: new Date().toISOString().split('T')[0],
       end_date: '',
       custom_meal_plan: null,
       restrictions: '',
       goals: '',
-      notes: ''
+      notes: '',
+      send_whatsapp: true,
+      send_member_app: true
     });
+    setSearchTerm(selectedMember ? (selectedMember.full_name || '') : '');
+  };
+
+  const openAssignModal = (member = null) => {
+    const target = member || selectedMember;
+    if (target && target.id) {
+      setAssignmentForm(prev => ({
+        ...prev,
+        member_id: target.id.toString()
+      }));
+      setSearchTerm(target.full_name || '');
+    } else {
+      setAssignmentForm(prev => ({
+        ...prev,
+        member_id: ''
+      }));
+      setSearchTerm('');
+    }
+    setShowAssignModal(true);
   };
 
   const resetMeasurementForm = () => {
@@ -806,13 +883,11 @@ const DietPlans = () => {
               setSearchTerm(member.full_name);
               setShowMemberDropdown(false);
               
-              // If assignment modal is open, update the form
-              if (showAssignModal) {
-                setAssignmentForm(prev => ({
-                  ...prev,
-                  member_id: member.id.toString()
-                }));
-              }
+              // Always update assignment form with chosen member
+              setAssignmentForm(prev => ({
+                ...prev,
+                member_id: member.id.toString()
+              }));
               
               // Fetch data for the member
               fetchMemberDietPlans(member.id);
@@ -1151,7 +1226,7 @@ const DietPlans = () => {
         </button>
         
         <button
-          onClick={() => setShowAssignModal(true)}
+          onClick={() => openAssignModal()}
           className="bg-gradient-to-r from-purple-500 to-purple-600 text-white rounded-xl p-4 hover:shadow-lg transition-all transform hover:-translate-y-0.5"
         >
           <div className="flex items-center gap-3">
@@ -1324,6 +1399,13 @@ const DietPlans = () => {
                 <span className="font-medium text-gray-900">{selectedMember.full_name}</span>
               </div>
               <button
+                onClick={() => openAssignModal(selectedMember)}
+                className="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-2 whitespace-nowrap"
+              >
+                <Plus className="h-4 w-4" />
+                Assign Diet Plan
+              </button>
+              <button
                 onClick={() => setShowMeasurementModal(true)}
                 className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2 whitespace-nowrap"
               >
@@ -1347,13 +1429,22 @@ const DietPlans = () => {
       {selectedMember ? (
         <>
           {/* Member Diet Plans */}
-          {memberDietPlans.length > 0 && (
-            <div className="bg-white rounded-xl shadow-lg p-5">
-              <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
+          <div className="bg-white rounded-xl shadow-lg p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-bold text-gray-900 flex items-center gap-2">
                 <Utensils className="h-5 w-5 text-blue-600" />
                 Active Diet Plan
               </h3>
-              {memberDietPlans.filter(p => p.status === 'active').map((plan) => (
+              <button
+                onClick={() => openAssignModal(selectedMember)}
+                className="text-xs bg-purple-600 text-white px-3 py-1.5 rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-1.5 font-medium"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Assign Plan
+              </button>
+            </div>
+            {memberDietPlans.filter(p => p.status === 'active').length > 0 ? (
+              memberDietPlans.filter(p => p.status === 'active').map((plan) => (
                 <div key={plan.id} className="flex items-center justify-between p-3 bg-blue-50 rounded-lg border border-blue-200">
                   <div>
                     <p className="font-medium text-gray-900">{plan.diet_plan_name}</p>
@@ -1385,9 +1476,19 @@ const DietPlans = () => {
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
+              ))
+            ) : (
+              <div className="text-center py-6 bg-gray-50 rounded-lg border border-dashed border-gray-300">
+                <p className="text-sm text-gray-500">No active diet plan assigned to {selectedMember.full_name}</p>
+                <button
+                  onClick={() => openAssignModal(selectedMember)}
+                  className="mt-2 text-sm text-purple-600 hover:text-purple-700 font-semibold"
+                >
+                  + Assign a diet plan now
+                </button>
+              </div>
+            )}
+          </div>
           
           {/* Measurements */}
           <div className="bg-white rounded-xl shadow-lg p-5">
@@ -1632,66 +1733,88 @@ const DietPlans = () => {
   );
 
   // Assign Diet Plan Modal
-  const renderAssignModal = () => (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
-          <h2 className="text-xl font-bold text-gray-900">Assign Diet Plan</h2>
-          <button
-            onClick={() => {
-              setShowAssignModal(false);
-              setSearchTerm('');
-            }}
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        
-        <form onSubmit={assignDietPlan} className="p-6 space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Member *</label>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                placeholder="Search by name, phone, email or ID..."
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  if (assignmentForm.member_id) {
-                    setAssignmentForm({ ...assignmentForm, member_id: '' });
-                  }
-                }}
-                onFocus={() => {
-                  if (searchTerm.length >= 2) {
-                    setShowMemberDropdown(true);
-                  }
-                }}
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                required
-              />
-              {assignmentForm.member_id && (
-                <button
-                  onClick={() => {
-                    setAssignmentForm({ ...assignmentForm, member_id: '' });
-                    setSearchTerm('');
-                  }}
-                  type="button"
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-red-500"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-              {membersLoading && (
-                <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-                  <Loader className="h-4 w-4 animate-spin text-blue-500" />
+  const renderAssignModal = () => {
+    const assignedMember = assignmentForm.member_id
+      ? (members.find(m => m.id?.toString() === assignmentForm.member_id?.toString()) ||
+         (selectedMember?.id?.toString() === assignmentForm.member_id?.toString() ? selectedMember : null))
+      : null;
+
+    return (
+      <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+          <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+            <h2 className="text-xl font-bold text-gray-900">Assign Diet Plan</h2>
+            <button
+              onClick={() => {
+                setShowAssignModal(false);
+                setSearchTerm(selectedMember ? (selectedMember.full_name || '') : '');
+              }}
+              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          
+          <form onSubmit={assignDietPlan} className="p-6 space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Member *</label>
+              {assignedMember ? (
+                <div className="flex items-center justify-between p-3.5 bg-purple-50 border border-purple-200 rounded-xl">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm">
+                      {assignedMember.full_name?.charAt(0) || 'M'}
+                    </div>
+                    <div>
+                      <p className="font-semibold text-gray-900">{assignedMember.full_name}</p>
+                      <p className="text-xs text-gray-500">
+                        {assignedMember.phone ? `Phone: ${assignedMember.phone}` : ''}
+                        {assignedMember.member_app_id ? ` • App ID: ${assignedMember.member_app_id}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAssignmentForm(prev => ({ ...prev, member_id: '' }));
+                      setSearchTerm('');
+                      setTimeout(() => searchInputRef.current?.focus(), 50);
+                    }}
+                    className="text-xs font-semibold text-purple-700 hover:text-purple-900 bg-white hover:bg-purple-100 border border-purple-200 px-3 py-1.5 rounded-lg transition-colors"
+                  >
+                    Change Member
+                  </button>
+                </div>
+              ) : (
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    placeholder="Search by name, phone, email or ID..."
+                    value={searchTerm}
+                    onChange={(e) => {
+                      setSearchTerm(e.target.value);
+                      if (e.target.value.length >= 1) {
+                        setShowMemberDropdown(true);
+                      }
+                    }}
+                    onFocus={() => {
+                      if (searchTerm.length >= 1) {
+                        setShowMemberDropdown(true);
+                      }
+                    }}
+                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500"
+                    required={!assignmentForm.member_id}
+                  />
+                  {membersLoading && (
+                    <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
+                      <Loader className="h-4 w-4 animate-spin text-purple-500" />
+                    </div>
+                  )}
+                  {renderMemberDropdown()}
                 </div>
               )}
             </div>
-            {renderMemberDropdown()}
-          </div>
           
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Diet Plan *</label>
@@ -1763,12 +1886,72 @@ const DietPlans = () => {
             />
           </div>
           
+          {/* Delivery Options */}
+          <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="block text-sm font-semibold text-gray-800">
+                Delivery Options
+              </label>
+              <span className="text-xs text-gray-500">Choose where to send the diet plan</span>
+            </div>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all select-none ${
+                assignmentForm.send_whatsapp 
+                  ? 'bg-emerald-50/80 border-emerald-300 ring-1 ring-emerald-400/50 shadow-sm' 
+                  : 'bg-white border-gray-200 hover:bg-gray-50'
+              }`}>
+                <input
+                  type="checkbox"
+                  checked={assignmentForm.send_whatsapp}
+                  onChange={(e) => setAssignmentForm({ ...assignmentForm, send_whatsapp: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 text-emerald-600 rounded border-gray-300 focus:ring-emerald-500"
+                />
+                <div className="text-sm">
+                  <p className="font-semibold text-gray-900 flex items-center gap-1.5">
+                    <span>📱</span> Send on WhatsApp
+                  </p>
+                  <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
+                    Sends diet chart summary & PDF to member's WhatsApp
+                  </p>
+                </div>
+              </label>
+
+              <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all select-none ${
+                assignmentForm.send_member_app 
+                  ? 'bg-blue-50/80 border-blue-300 ring-1 ring-blue-400/50 shadow-sm' 
+                  : 'bg-white border-gray-200 hover:bg-gray-50'
+              }`}>
+                <input
+                  type="checkbox"
+                  checked={assignmentForm.send_member_app}
+                  onChange={(e) => setAssignmentForm({ ...assignmentForm, send_member_app: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
+                />
+                <div className="text-sm">
+                  <p className="font-semibold text-gray-900 flex items-center gap-1.5">
+                    <span>📲</span> Send to Member App
+                  </p>
+                  <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
+                    Syncs meals, macros, & PDF to member mobile app
+                  </p>
+                </div>
+              </label>
+            </div>
+            
+            {!assignmentForm.send_whatsapp && !assignmentForm.send_member_app && (
+              <p className="text-xs text-amber-600 italic">
+                Note: With both options unchecked, the plan will only be recorded internally without sending notifications.
+              </p>
+            )}
+          </div>
+          
           <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">
             <button
               type="button"
               onClick={() => {
                 setShowAssignModal(false);
-                setSearchTerm('');
+                setSearchTerm(selectedMember ? (selectedMember.full_name || '') : '');
               }}
               className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
             >
@@ -1787,6 +1970,7 @@ const DietPlans = () => {
       </div>
     </div>
   );
+};
 
   // Measurement Modal
   const renderMeasurementModal = () => (
