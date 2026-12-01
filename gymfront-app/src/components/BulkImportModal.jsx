@@ -121,6 +121,14 @@ const DB_FIELDS = [
     description: 'Mode of payment (Cash, UPI, Card, Net Banking, Bank Transfer, Cheque, Online)',
     example: 'Cash, UPI, Card'
   },
+  {
+    key: 'payment_date',
+    label: 'Payment Date',
+    required: false,
+    icon: Calendar,
+    description: 'Date payment was collected (defaults to Start Date if omitted)',
+    example: '2024-01-01 or 01/01/2024'
+  },
   { 
     key: 'gender', 
     label: 'Gender', 
@@ -222,74 +230,89 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
   if (!isOpen) return null;
 
   // ============================================================
-  // 🛡️ SAFE STRING HELPERS
+  // 🛡️ SAFE STRING & LOCAL DATE HELPERS
   // ============================================================
+  const NULL_LIKE_VALUES = new Set(['null', 'n/a', 'na', 'none', 'nil', 'undefined', '########']);
+
+  const formatLocalYMD = (year, month, day) => (
+    `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  );
+
+  const formatDateObjLocalYMD = (d) => {
+    if (!(d instanceof Date) || isNaN(d.getTime())) return '';
+    return formatLocalYMD(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  };
+
+  const getTodayLocalYMD = () => formatDateObjLocalYMD(new Date());
+
   const safeString = (value) => {
     if (value === undefined || value === null) return '';
-    if (typeof value === 'string') return value.trim();
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      return NULL_LIKE_VALUES.has(trimmed.toLowerCase()) ? '' : trimmed;
+    }
     if (typeof value === 'number') {
-      if (value > 25569 && value < 50000) {
-        return String(value);
-      }
       return String(value);
     }
-    if (value instanceof Date) return value.toISOString().split('T')[0];
+    if (value instanceof Date) return formatDateObjLocalYMD(value);
     if (typeof value === 'boolean') return String(value);
     return String(value);
   };
 
   const isEmpty = (value) => {
     if (value === undefined || value === null) return true;
-    if (typeof value === 'string') return value.trim() === '';
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      return trimmed === '' || NULL_LIKE_VALUES.has(trimmed.toLowerCase());
+    }
     return false;
   };
 
   // ============================================================
-  // 📅 DATE PARSER
+  // 📅 DATE PARSER (ZERO TIMEZONE SHIFT)
   // ============================================================
   const parseDate = (dateStr) => {
-    if (!dateStr || isEmpty(dateStr)) return null;
-    
+    if (dateStr === undefined || dateStr === null || isEmpty(dateStr)) return null;
+
     if (dateStr instanceof Date) {
-      const d = dateStr;
-      if (!isNaN(d.getTime()) && d.getFullYear() > 1900 && d.getFullYear() < 2100) {
-        return d.toISOString().split('T')[0];
+      if (!isNaN(dateStr.getTime()) && dateStr.getFullYear() > 1900 && dateStr.getFullYear() < 2100) {
+        return formatDateObjLocalYMD(dateStr);
       }
       return null;
     }
-    
-    if (typeof dateStr === 'string') {
-      dateStr = dateStr.trim();
-      if (!dateStr) return null;
 
-      // Already in YYYY-MM-DD format
-      if (dateStr.match(/^\d{4}-\d{2}-\d{2}$/)) {
-        return dateStr;
-      }
-
-      // Try native Date parsing
-      const nativeDate = new Date(dateStr);
-      if (!isNaN(nativeDate.getTime()) && nativeDate.getFullYear() > 1900 && nativeDate.getFullYear() < 2100) {
-        return nativeDate.toISOString().split('T')[0];
-      }
-    }
-    
-    // Excel date serial number
-    if (typeof dateStr === 'number' && dateStr > 0 && dateStr > 25569 && dateStr < 50000) {
-      const excelDate = new Date((dateStr - 25569) * 86400 * 1000);
-      if (!isNaN(excelDate.getTime()) && excelDate.getFullYear() > 1900 && excelDate.getFullYear() < 2100) {
-        return excelDate.toISOString().split('T')[0];
+    // Excel date serial number (handles ~1902..2100 using pure UTC math without local TZ offset)
+    const numericSerial = typeof dateStr === 'number'
+      ? dateStr
+      : (typeof dateStr === 'string' && /^\d{4,5}(\.\d+)?$/.test(dateStr.trim()) ? Number(dateStr.trim()) : NaN);
+    if (!isNaN(numericSerial) && numericSerial >= 1000 && numericSerial < 73050) {
+      const wholeDays = Math.floor(numericSerial + 1e-9);
+      const excelDate = new Date(Date.UTC(1899, 11, 30) + wholeDays * 86400 * 1000);
+      if (!isNaN(excelDate.getTime()) && excelDate.getUTCFullYear() > 1900 && excelDate.getUTCFullYear() < 2100) {
+        return formatLocalYMD(
+          excelDate.getUTCFullYear(),
+          excelDate.getUTCMonth() + 1,
+          excelDate.getUTCDate()
+        );
       }
     }
 
-    // Try various formats
     if (typeof dateStr === 'string') {
       let cleaned = dateStr.replace(/\s+/g, ' ').trim();
-      
+      if (!cleaned || NULL_LIKE_VALUES.has(cleaned.toLowerCase())) return null;
+
+      // Already in YYYY-MM-DD (or ISO YYYY-MM-DDTHH:mm...)
+      const isoMatch = cleaned.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/);
+      if (isoMatch) {
+        return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+      }
+
+      // Explicit unambiguous patterns checked BEFORE native Date()
+      // (prevents Chrome/V8 from misparsing DD-MM-YYYY as MM-DD-YYYY and shifting via UTC)
       const patterns = [
+        { regex: /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/, groups: ['year', 'month', 'day'] },
         { regex: /^(\d{1,2})[-/](\w{3,9})[-/](\d{2,4})$/i, groups: ['day', 'monthName', 'year'] },
         { regex: /^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/, groups: ['day', 'month', 'year'] },
-        { regex: /^(\d{2,4})[-/](\d{1,2})[-/](\d{1,2})$/, groups: ['year', 'month', 'day'] },
         { regex: /^(\w{3,9})\s+(\d{1,2}),?\s*(\d{2,4})$/i, groups: ['monthName', 'day', 'year'] },
         { regex: /^(\d{1,2})\s+(\w{3,9})\s+(\d{2,4})$/i, groups: ['day', 'monthName', 'year'] },
         { regex: /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/, groups: ['day', 'month', 'year'] },
@@ -297,20 +320,20 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
 
       const monthMap = {
         'jan': 1, 'january': 1, 'feb': 2, 'february': 2, 'mar': 3, 'march': 3,
-        'apr': 4, 'april': 4, 'may': 5, 'june': 6, 'jun': 6, 'july': 7,
-        'aug': 8, 'august': 8, 'sep': 9, 'september': 9, 'oct': 10, 'october': 10,
+        'apr': 4, 'april': 4, 'may': 5, 'june': 6, 'jun': 6, 'july': 7, 'jul': 7,
+        'aug': 8, 'august': 8, 'sep': 9, 'sept': 9, 'september': 9, 'oct': 10, 'october': 10,
         'nov': 11, 'november': 11, 'dec': 12, 'december': 12
       };
 
       const getMonthNumber = (monthStr) => {
         const month = monthStr.toLowerCase().trim();
-        return monthMap[month] || parseInt(month) || 1;
+        return monthMap[month] || parseInt(month, 10) || 1;
       };
 
       const normalizeYear = (year) => {
-        const numYear = parseInt(year);
+        const numYear = parseInt(year, 10);
         if (numYear < 100) {
-          return 2000 + numYear;
+          return numYear >= 50 ? 1900 + numYear : 2000 + numYear;
         }
         return numYear;
       };
@@ -327,9 +350,9 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
               if (groupName === 'year') {
                 year = normalizeYear(value);
               } else if (groupName === 'day') {
-                day = parseInt(value);
+                day = parseInt(value, 10);
               } else if (groupName === 'month') {
-                month = parseInt(value);
+                month = parseInt(value, 10);
               } else if (groupName === 'monthName') {
                 month = getMonthNumber(value);
               }
@@ -338,16 +361,19 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
             if (year && month && day && year > 1900 && year < 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
               const daysInMonth = new Date(year, month, 0).getDate();
               if (day <= daysInMonth) {
-                const dateObj = new Date(year, month - 1, day);
-                if (!isNaN(dateObj.getTime())) {
-                  return dateObj.toISOString().split('T')[0];
-                }
+                return formatLocalYMD(year, month, day);
               }
             }
           } catch (e) {
             // Continue
           }
         }
+      }
+
+      // Fallback native Date parsing only if explicit patterns did not match
+      const nativeDate = new Date(cleaned);
+      if (!isNaN(nativeDate.getTime()) && nativeDate.getFullYear() > 1900 && nativeDate.getFullYear() < 2100) {
+        return formatDateObjLocalYMD(nativeDate);
       }
     }
 
@@ -558,10 +584,10 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
         reader.onload = (e) => {
           try {
             const data = new Uint8Array(e.target.result);
+            // Keep Excel serial numbers raw (cellDates: false) to avoid SheetJS LMT timezone offset (-10s/-1 day)
             const workbook = XLSX.read(data, { 
               type: 'array',
-              cellDates: true,
-              dateNF: 'yyyy-mm-dd'
+              cellDates: false
             });
             const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
             const jsonData = XLSX.utils.sheet_to_json(firstSheet, {
@@ -573,8 +599,8 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
               const cleaned = {};
               for (const [key, value] of Object.entries(row)) {
                 if (value instanceof Date) {
-                  cleaned[key] = value.toISOString().split('T')[0];
-                } else if (typeof value === 'number' && value > 0 && value > 25569 && value < 50000) {
+                  cleaned[key] = formatDateObjLocalYMD(value);
+                } else if (typeof value === 'number' && value >= 1000 && value < 73050) {
                   cleaned[key] = value;
                 } else {
                   cleaned[key] = value !== undefined && value !== null ? String(value) : '';
@@ -629,21 +655,22 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
 
         const headers = Object.keys(data[0] || {});
         
-        // Intelligent auto-match of headers to DB_FIELDS
+        // Intelligent auto-match of headers to DB_FIELDS (exact match first, camelCase-aware, exclusion-guarded)
         const initialMapping = {};
         const searchKeys = {
           full_name: ['full name', 'fullname', 'member name', 'name', 'customer name', 'client name'],
           phone: ['phone', 'mobile', 'contact', 'phone number', 'mobile number', 'cell', 'whatsapp'],
           email: ['email', 'email address', 'mail'],
-          plan_name: ['plan name', 'plan', 'membership', 'membership plan', 'package', 'type'],
+          plan_name: ['plan name', 'plan', 'membership plan', 'membership', 'package', 'course name'],
           duration: ['duration', 'plan duration', 'days', 'validity', 'validity days', 'months', 'period', 'plan period', 'term', 'plan validity', 'duration days', 'no of days', 'number of days'],
-          start_date: ['start date', 'start', 'joining date', 'join date', 'admission date', 'from date', 'doj'],
-          end_date: ['end date', 'end', 'expiry date', 'expiry', 'valid till', 'to date', 'due date'],
-          base_cost: ['base cost', 'price', 'plan cost', 'original price', 'actual fee', 'mrp', 'fee'],
-          net_cost: ['net cost', 'paid', 'amount paid', 'paid amount', 'collected', 'fee paid', 'received', 'advance'],
-          discount: ['discount', 'disc', 'concession', 'off'],
-          balance: ['balance due', 'balance', 'due', 'pending', 'due amount', 'pending amount', 'bal', 'remaining', 'unpaid', 'outstanding'],
-          payment_method: ['payment method', 'payment mode', 'pay mode', 'mode of payment', 'payment type', 'paid via', 'pay method', 'method', 'mode'],
+          start_date: ['start date', 'course start date', 'joining date', 'join date', 'admission date', 'from date', 'doj', 'start'],
+          end_date: ['end date', 'course end date', 'expiry date', 'expiry', 'valid till', 'to date', 'due date'],
+          base_cost: ['base cost', 'course fees', 'course fee', 'plan cost', 'plan fee', 'plan fees', 'original price', 'actual fee', 'mrp', 'price', 'fee'],
+          net_cost: ['net cost', 'paid fess', 'paid fees', 'amount paid', 'paid amount', 'fee paid', 'collected', 'received', 'paid', 'advance'],
+          discount: ['discount', 'disc', 'concession'],
+          balance: ['balance due', 'whole balance fess', 'whole balance fees', 'balance', 'rem fess', 'remaining fees', 'due amount', 'pending amount', 'due', 'pending', 'bal', 'remaining', 'unpaid', 'outstanding'],
+          payment_method: ['payment method', 'payment mode', 'pay mode', 'mode of payment', 'payment type', 'paymentype', 'pay type', 'paid via', 'pay method', 'method', 'mode'],
+          payment_date: ['payment date', 'pay date', 'paid date', 'paid on', 'receipt date', 'transaction date'],
           gender: ['gender', 'sex'],
           date_of_birth: ['date of birth', 'dob', 'birth date', 'birthdate'],
           address: ['address', 'location', 'city', 'residence'],
@@ -654,15 +681,66 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
           medications: ['medications', 'medicine'],
         };
 
+        const excludeTokensByField = {
+          full_name: ['course', 'plan', 'person', 'instructor', 'emergency', 'guardian'],
+          plan_name: ['member type', 'discount', 'time'],
+          start_date: ['time'],
+          end_date: ['gender', 'time', 'friend', 'attend'],
+          base_cost: ['tax', 'reg', 'paid', 'balance', 'rem', 'disc', 'total'],
+          net_cost: ['tax', 'reg', 'base', 'balance', 'rem'],
+          discount: ['reason', 'note', 'comment', 'type'],
+          payment_method: ['date', 'amount', 'status', 'time', 'id', 'reason'],
+          payment_date: ['method', 'mode', 'type', 'time'],
+        };
+
+        const normalizeHeader = (h) => String(h || '')
+          .replace(/([a-z])([A-Z])/g, '$1 $2')
+          .toLowerCase()
+          .trim()
+          .replace(/[_\s-]+/g, ' ');
+
+        const normalizedHeaders = headers.map(h => ({
+          raw: h,
+          clean: normalizeHeader(h),
+          compact: normalizeHeader(h).replace(/\s+/g, '')
+        }));
+
+        const usedHeaders = new Set();
+
+        // Pass 1: Exact match against aliases (in alias priority order)
         DB_FIELDS.forEach(field => {
           initialMapping[field.key] = '';
           const aliases = searchKeys[field.key] || [field.label.toLowerCase()];
-          const matchedHeader = headers.find(h => {
-            const cleanH = h.toLowerCase().trim().replace(/[_\s-]+/g, ' ');
-            return aliases.some(alias => cleanH === alias || cleanH.includes(alias));
-          });
-          if (matchedHeader) {
-            initialMapping[field.key] = matchedHeader;
+          for (const alias of aliases) {
+            const compactAlias = alias.replace(/\s+/g, '');
+            const hit = normalizedHeaders.find(
+              item => !usedHeaders.has(item.raw) && (item.clean === alias || item.compact === compactAlias)
+            );
+            if (hit) {
+              initialMapping[field.key] = hit.raw;
+              usedHeaders.add(hit.raw);
+              break;
+            }
+          }
+        });
+
+        // Pass 2: Fallback word/substring match for remaining unmapped fields
+        DB_FIELDS.forEach(field => {
+          if (initialMapping[field.key]) return;
+          const aliases = searchKeys[field.key] || [field.label.toLowerCase()];
+          const excludes = excludeTokensByField[field.key] || [];
+          for (const alias of aliases) {
+            if (alias.length < 3) continue;
+            const hit = normalizedHeaders.find(item => {
+              if (usedHeaders.has(item.raw)) return false;
+              if (excludes.some(ex => item.clean.includes(ex))) return false;
+              return item.clean.includes(alias) || item.compact.includes(alias.replace(/\s+/g, ''));
+            });
+            if (hit) {
+              initialMapping[field.key] = hit.raw;
+              usedHeaders.add(hit.raw);
+              break;
+            }
           }
         });
 
@@ -732,7 +810,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
           } else if (field.key === 'email') {
             const email = safeString(value);
             mapped[field.key] = isValidEmail(email) ? email : '';
-          } else if (field.key === 'start_date' || field.key === 'end_date' || field.key === 'date_of_birth') {
+          } else if (field.key === 'start_date' || field.key === 'end_date' || field.key === 'date_of_birth' || field.key === 'payment_date') {
             if (autoDetectDates) {
               mapped[field.key] = parseDate(value) || safeString(value);
             } else {
@@ -775,7 +853,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
       if (statusBasedOnEndDate && mapped.end_date) {
         const endDate = parseDate(mapped.end_date);
         if (endDate) {
-          const today = new Date().toISOString().split('T')[0];
+          const today = getTodayLocalYMD();
           mapped._isActive = endDate >= today;
           mapped._status = mapped._isActive ? 'active' : 'inactive';
         } else {
@@ -954,18 +1032,40 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
   const extractDurationDays = (planName, explicitDuration = null) => {
     if (explicitDuration && Number(explicitDuration) > 0) return Number(explicitDuration);
     const s = safeString(planName).toLowerCase();
-    if (s.includes('half') || s.includes('6 month')) return 180;
-    if (s.includes('quarter') || s.includes('3 month')) return 90;
-    if (s.includes('year') || s.includes('annual') || s.includes('12 month')) return 365;
-    if (s.includes('day')) {
-      const m = s.match(/(\d+)\s*day/);
-      if (m) return parseInt(m[1], 10);
+    if (!s) return null;
+
+    // 1. Check explicit numeric durations first using word boundaries (prevents "16 months" matching "6 month")
+    const dayMatch = s.match(/\b(\d+)\s*days?\b/i);
+    if (dayMatch) return parseInt(dayMatch[1], 10);
+
+    const monthMatch = s.match(/\b(\d+)\s*(?:months?|mos?|mths?)\b/i);
+    if (monthMatch) {
+      const m = parseInt(monthMatch[1], 10);
+      if (m === 1) return 30;
+      if (m === 3) return 90;
+      if (m === 6) return 180;
+      if (m === 12) return 365;
+      return m * 30;
     }
-    if (s.includes('month') || s.includes('monthly')) {
-      const m = s.match(/(\d+)\s*month/);
-      if (m) return parseInt(m[1], 10) * 30;
-      return 30;
+
+    const yearMatch = s.match(/\b(\d+)\s*(?:years?|yrs?)\b/i);
+    if (yearMatch) return parseInt(yearMatch[1], 10) * 365;
+
+    // 2. Offer patterns like "3+2", "6+6"
+    const offerMap = {
+      '1+1': 55, '3+1': 120, '3+2': 150, '3+3': 180,
+      '6+3': 235, '6+4': 300, '6+6': 365, '12+1': 390, '12+2': 420,
+    };
+    for (const [k, days] of Object.entries(offerMap)) {
+      if (s.includes(k)) return days;
     }
+
+    // 3. Keyword durations (only reached when no explicit N month/day/year was present)
+    if (/\bhalf[\s-]*year(?:ly)?\b/i.test(s) || s.includes('semi annual') || s.includes('semi-annual')) return 180;
+    if (/\bquarter(?:ly)?\b/i.test(s)) return 90;
+    if (/\b(?:year|yearly|annual|annually)\b/i.test(s)) return 365;
+    if (/\b(?:month|monthly)\b/i.test(s)) return 30;
+    if (/\b(?:week|weekly)\b/i.test(s)) return 7;
     return null;
   };
 
@@ -977,6 +1077,24 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
     if (durationDays >= 175 && durationDays <= 185) return 'half_yearly_180';
     if (durationDays >= 360 && durationDays <= 366) return 'yearly_365';
     return 'custom_' + durationDays;
+  };
+
+  const GENERIC_DURATION_TOKENS = new Set([
+    'month', 'months', 'monthly', 'year', 'years', 'yearly', 'annual', 'annually',
+    'quarter', 'quarterly', 'half', 'semi', 'day', 'days', 'week', 'weekly',
+    'plan', 'plans', 'package', 'membership', 'subscription', 'offer', 'gym'
+  ]);
+
+  const getSpecialtyTokens = (str) => {
+    return normalizePlanString(str)
+      .split(/\s+/)
+      .filter(tok => tok && !/^\d+$/.test(tok) && !GENERIC_DURATION_TOKENS.has(tok));
+  };
+
+  const hasExactWordPhrase = (haystack, needle) => {
+    if (!haystack || !needle) return false;
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`, 'i').test(haystack);
   };
 
   const findExistingMatchingPlan = (planName, explicitDuration = null, plans = []) => {
@@ -995,31 +1113,46 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
       if (normMatch) return normMatch;
     }
 
-    // 3. Substring match for named plans (e.g. 'Zumba' matches 'Zumba Special')
-    if (normTarget && normTarget.length >= 3) {
-      const subMatch = plans.find(p => {
-        if (!p || !p.name) return false;
-        const pNorm = normalizePlanString(p.name);
-        if (!pNorm) return false;
-        // Guard against 'yearly' matching 'half yearly'
-        if ((normTarget.includes('half') !== pNorm.includes('half')) && (normTarget.includes('year') || pNorm.includes('year'))) {
-          return false;
-        }
-        return pNorm.includes(normTarget) || normTarget.includes(pNorm);
-      });
-      if (subMatch) return subMatch;
-    }
-
-    // 4. Canonical duration match for standard duration keywords
     const targetKey = getCanonicalDurationKey(planName, explicitDuration);
+    const targetSpecialty = getSpecialtyTokens(planName);
+
+    // 3. Canonical duration match BEFORE substring fallback
+    // Ensures "5 Months" (custom_150) NEVER falsely matches "Month" (monthly_30)
+    // while equivalent names like "3 Months" <-> "Quarterly" (quarterly_90) still match.
     if (targetKey) {
-      const durationMatch = plans.find(p => {
+      const sameDurationPlans = plans.filter(p => {
         if (!p) return false;
         const pDur = p.duration_days || p.duration || p.explicitDuration;
         const pKey = getCanonicalDurationKey(p.name, pDur);
-        return pKey === targetKey;
+        if (pKey !== targetKey) return false;
+
+        // If target or candidate carries specialty words (e.g., "Zumba", "PT"), don't cross-match different specialties
+        const pSpecialty = getSpecialtyTokens(p.name);
+        if (targetSpecialty.length > 0 && pSpecialty.length > 0) {
+          return targetSpecialty.some(tok => pSpecialty.includes(tok));
+        }
+        return targetSpecialty.length === 0 && pSpecialty.length === 0;
       });
-      if (durationMatch) return durationMatch;
+      if (sameDurationPlans.length > 0) return sameDurationPlans[0];
+    }
+
+    // 4. Safe whole-phrase substring match ONLY when durations don't conflict and needle isn't generic
+    if (normTarget && normTarget.length >= 4 && !GENERIC_DURATION_TOKENS.has(normTarget)) {
+      const subMatch = plans.find(p => {
+        if (!p || !p.name) return false;
+        const pNorm = normalizePlanString(p.name);
+        if (!pNorm || pNorm.length < 4 || GENERIC_DURATION_TOKENS.has(pNorm)) return false;
+
+        const pDur = p.duration_days || p.duration || p.explicitDuration;
+        const pKey = getCanonicalDurationKey(p.name, pDur);
+        // Never allow substring matching across conflicting durations (e.g., "Month" vs "5 Months", "2 Months" vs "12 Months")
+        if (targetKey && pKey && targetKey !== pKey) return false;
+        if ((normTarget.includes('half') !== pNorm.includes('half')) && (normTarget.includes('year') || pNorm.includes('year'))) {
+          return false;
+        }
+        return hasExactWordPhrase(pNorm, normTarget) || hasExactWordPhrase(normTarget, pNorm);
+      });
+      if (subMatch) return subMatch;
     }
 
     return null;
@@ -1256,7 +1389,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
           try {
             // Determine if member should be active based on end date
             const shouldBeActive = statusBasedOnEndDate && member.end_date 
-              ? parseDate(member.end_date) >= new Date().toISOString().split('T')[0]
+              ? parseDate(member.end_date) >= getTodayLocalYMD()
               : true;
             
             const memberData = {
@@ -1264,7 +1397,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
               phone: phone,
               gender: safeString(member.gender) || 'male',
               is_active: shouldBeActive,
-              joined_date: member.start_date ? parseDate(member.start_date) || new Date().toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+              joined_date: (member.start_date ? parseDate(member.start_date) : null) || getTodayLocalYMD(),
             };
 
             if (member.email && member.email.trim() !== '' && isValidEmail(member.email)) {
@@ -1359,7 +1492,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
         let planName = safeString(member.plan_name);
         
         if (planName) {
-          // 1. Smart match against existing/created plans (exact, normalized, substring, or duration)
+          // 1. Smart match against existing/created plans (exact, normalized, canonical duration, or safe phrase match)
           const matchedPlan = findExistingMatchingPlan(planName, member.duration, allPlans);
           if (matchedPlan) {
             planId = matchedPlan.id;
@@ -1367,15 +1500,6 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
           } else {
             const cleanPlanName = planName.toLowerCase().trim();
             planId = planIdMap[cleanPlanName];
-            
-            if (!planId) {
-              for (const [key, id] of Object.entries(planIdMap)) {
-                if (key.includes(cleanPlanName) || cleanPlanName.includes(key)) {
-                  planId = id;
-                  break;
-                }
-              }
-            }
           }
         }
         
@@ -1386,7 +1510,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
 
         if (planId) {
           try {
-            let startDate = member.start_date ? parseDate(member.start_date) || new Date().toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+            let startDate = (member.start_date ? parseDate(member.start_date) : null) || getTodayLocalYMD();
             
             let endDate = member.end_date ? parseDate(member.end_date) : null;
             
@@ -1441,6 +1565,8 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
                 balanceDue = Math.max(0, member.base_cost - (member.discount || 0) - amountPaid);
               }
               
+              const paymentDate = (member.payment_date ? parseDate(member.payment_date) : null) || startDate;
+
               const membershipPayload = {
                 member_id: memberId,
                 plan_id: planId,
@@ -1450,7 +1576,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
                 discount_applied: member.discount || 0,
                 balance_due: balanceDue,
                 payment_method: member.payment_method || 'cash',
-                payment_date: startDate
+                payment_date: paymentDate
               };
               
               await api.post('/gym/memberships', membershipPayload);
@@ -1571,6 +1697,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
       'Discount',
       'Balance Due',
       'Payment Method',
+      'Payment Date',
       'Gender',
       'Date of Birth',
       'Address',
@@ -1595,6 +1722,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
         '0',
         '0',
         'Cash',
+        '2026-01-01',
         'Male',
         '1995-05-15',
         'Flat 101, Green Heights',
@@ -1617,6 +1745,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
         '500',
         '1500',
         'UPI',
+        '2026-01-01',
         'Female',
         '1998-08-20',
         'Sector 14, Main Road',
