@@ -584,32 +584,127 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
         reader.onload = (e) => {
           try {
             const data = new Uint8Array(e.target.result);
-            // Keep Excel serial numbers raw (cellDates: false) to avoid SheetJS LMT timezone offset (-10s/-1 day)
+            // Keep Excel serial numbers raw (cellDates: false) and inspect number formats (cellNF: true)
+            // so we avoid SheetJS LMT timezone shifts AND recover DD-MM-YYYY dates misparsed as US mm-dd-yyyy.
             const workbook = XLSX.read(data, { 
               type: 'array',
-              cellDates: false
+              cellDates: false,
+              cellNF: true
             });
             const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-            const jsonData = XLSX.utils.sheet_to_json(firstSheet, {
-              raw: true,
-              defval: '',
-            });
-            
-            const rows = jsonData.map(row => {
-              const cleaned = {};
-              for (const [key, value] of Object.entries(row)) {
-                if (value instanceof Date) {
-                  cleaned[key] = formatDateObjLocalYMD(value);
-                } else if (typeof value === 'number' && value >= 1000 && value < 73050) {
-                  cleaned[key] = value;
-                } else {
-                  cleaned[key] = value !== undefined && value !== null ? String(value) : '';
+            const ref = firstSheet && firstSheet['!ref'];
+            if (!ref) {
+              resolve({ data: [], type: 'excel' });
+              return;
+            }
+
+            const range = XLSX.utils.decode_range(ref);
+            const rawHeaders = [];
+            for (let C = range.s.c; C <= range.e.c; C++) {
+              const hCell = firstSheet[XLSX.utils.encode_cell({ r: range.s.r, c: C })];
+              const hText = hCell && hCell.v !== undefined && hCell.v !== null ? String(hCell.v).trim() : '';
+              rawHeaders[C] = hText;
+            }
+
+            const isUSMonthFirstNF = (nf) => {
+              const z = String(nf || '').trim();
+              if (!z || z === 'General' || z === '@') return false;
+              const cleanedZ = z.replace(/\[[^\]]*\]/g, '').trim();
+              return /^m{1,2}[-/.]d{1,2}[-/.]y{2,4}(?:\s.*)?$/i.test(cleanedZ);
+            };
+
+            const isDayFirstNF = (nf) => {
+              const z = String(nf || '').trim();
+              if (!z || z === 'General' || z === '@') return false;
+              const cleanedZ = z.replace(/\[[^\]]*\]/g, '').trim();
+              return /^d{1,2}[-/.]m{1,2}[-/.]y{2,4}(?:\s.*)?$/i.test(cleanedZ);
+            };
+
+            const isExcelDateNF = (nf) => {
+              const z = String(nf || '').trim();
+              if (!z || z === 'General' || z === '@') return false;
+              const cleanedZ = z.replace(/\[[^\]]*\]/g, '').trim();
+              // Must include year or day+month-name (excludes time-only formats like "h:mm")
+              return /y{2,4}/i.test(cleanedZ) || /\bd{1,2}[-/.\s]+m{3,4}\b/i.test(cleanedZ) || /\bm{3,4}[-/.\s]+d{1,2}\b/i.test(cleanedZ);
+            };
+
+            const isStrictDMYString = (val) => {
+              if (typeof val !== 'string') return false;
+              const m = val.trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+              if (!m) return false;
+              const p1 = parseInt(m[1], 10);
+              const p2 = parseInt(m[2], 10);
+              return p1 > 12 && p1 <= 31 && p2 >= 1 && p2 <= 12;
+            };
+
+            // Pass 1: Detect if this sheet mixes DD-MM-YYYY strings / dd-mm-yyyy cells with US mm-dd-yyyy serials
+            const colHasDMYText = {};
+            let sheetUsesDMYStrings = false;
+            for (let R = range.s.r + 1; R <= range.e.r; R++) {
+              for (let C = range.s.c; C <= range.e.c; C++) {
+                if (!rawHeaders[C]) continue;
+                const cell = firstSheet[XLSX.utils.encode_cell({ r: R, c: C })];
+                if (!cell) continue;
+                if (cell.t === 's' && isStrictDMYString(cell.v)) {
+                  colHasDMYText[C] = true;
+                  sheetUsesDMYStrings = true;
+                } else if (cell.t === 'n' && isDayFirstNF(cell.z)) {
+                  colHasDMYText[C] = true;
+                  sheetUsesDMYStrings = true;
                 }
               }
-              return cleaned;
-            }).filter(row => 
-              Object.values(row).some(val => val && safeString(val))
-            );
+            }
+
+            // Pass 2: Extract rows cleanly with zero-shift UTC math & US/DMY recovery
+            const rows = [];
+            for (let R = range.s.r + 1; R <= range.e.r; R++) {
+              const cleaned = {};
+              let hasNonEmpty = false;
+
+              for (let C = range.s.c; C <= range.e.c; C++) {
+                const header = rawHeaders[C];
+                if (!header) continue;
+                const cell = firstSheet[XLSX.utils.encode_cell({ r: R, c: C })];
+
+                if (!cell || cell.v === undefined || cell.v === null || cell.v === '') {
+                  cleaned[header] = '';
+                  continue;
+                }
+
+                if (cell.t === 'n' && cell.v >= 1000 && cell.v < 73050 && isExcelDateNF(cell.z)) {
+                  const wholeDays = Math.floor(cell.v + 1e-9);
+                  const utcDate = new Date(Date.UTC(1899, 11, 30) + wholeDays * 86400 * 1000);
+                  const y = utcDate.getUTCFullYear();
+                  const m = utcDate.getUTCMonth() + 1;
+                  const d = utcDate.getUTCDate();
+
+                  if (isUSMonthFirstNF(cell.z) && (colHasDMYText[C] || sheetUsesDMYStrings) && d >= 1 && d <= 12) {
+                    const daysInSwappedMonth = new Date(y, d, 0).getDate();
+                    if (m <= daysInSwappedMonth) {
+                      cleaned[header] = formatLocalYMD(y, d, m);
+                    } else {
+                      cleaned[header] = formatLocalYMD(y, m, d);
+                    }
+                  } else {
+                    cleaned[header] = formatLocalYMD(y, m, d);
+                  }
+                } else if (cell.v instanceof Date) {
+                  cleaned[header] = formatDateObjLocalYMD(cell.v);
+                } else if (typeof cell.v === 'number' && cell.v >= 1000 && cell.v < 73050) {
+                  cleaned[header] = cell.v;
+                } else {
+                  cleaned[header] = String(cell.v);
+                }
+
+                if (cleaned[header] && safeString(cleaned[header])) {
+                  hasNonEmpty = true;
+                }
+              }
+
+              if (hasNonEmpty) {
+                rows.push(cleaned);
+              }
+            }
 
             resolve({ data: rows, type: 'excel' });
           } catch (error) {
