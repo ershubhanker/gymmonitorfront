@@ -202,8 +202,11 @@ const DOBPicker = ({
   onChange, 
   maxDate, 
   minYear = 1930,
+  maxYear,
   showAge = true,
-  className = '' 
+  className = '',
+  ariaLabelPrefix = 'Date of Birth',
+  clearTitle
 }) => {
   const [day, setDay] = useState('');
   const [month, setMonth] = useState('');
@@ -232,16 +235,17 @@ const DOBPicker = ({
     };
   }, []);
 
-  // Calculate maximum allowed year (defaults to current year)
+  // Calculate maximum allowed year (defaults to current year + 5 if no maxDate, or parsed maxDate year)
   const currentYear = useMemo(() => {
+    if (maxYear) return maxYear;
     if (maxDate) {
       const parsedYear = parseInt(maxDate.split('-')[0], 10);
       if (!isNaN(parsedYear)) return parsedYear;
     }
-    return new Date().getFullYear();
-  }, [maxDate]);
+    return new Date().getFullYear() + 5;
+  }, [maxDate, maxYear]);
 
-  // Generate years list descending (e.g. 2026, 2025 ... 1930)
+  // Generate years list descending (e.g. 2031, 2030 ... minYear)
   const years = useMemo(() => {
     const list = [];
     for (let y = currentYear; y >= minYear; y--) {
@@ -436,7 +440,7 @@ const DOBPicker = ({
             widthClass="flex-1 min-w-[68px]"
             menuWidthClass="w-24 sm:w-28"
             menuAlign="left"
-            ariaLabel="Date of Birth Day"
+            ariaLabel={`${ariaLabelPrefix} Day`}
           />
 
           {/* Month Dropdown (Shows names like January, February, etc.) */}
@@ -452,7 +456,7 @@ const DOBPicker = ({
             widthClass="flex-[1.4] min-w-[105px]"
             menuWidthClass="w-44 sm:w-48"
             menuAlign="center"
-            ariaLabel="Date of Birth Month"
+            ariaLabel={`${ariaLabelPrefix} Month`}
           />
 
           {/* Year Dropdown */}
@@ -468,10 +472,10 @@ const DOBPicker = ({
             widthClass="flex-1 min-w-[78px]"
             menuWidthClass="w-36"
             menuAlign="right"
-            defaultScrollValue={String(Math.max(minYear, currentYear - 25))}
+            defaultScrollValue={String(year || (showAge ? Math.max(minYear, new Date().getFullYear() - 25) : new Date().getFullYear()))}
             showSearch={true}
             searchPlaceholder="Type year..."
-            ariaLabel="Date of Birth Year"
+            ariaLabel={`${ariaLabelPrefix} Year`}
           />
 
           {/* Clear Button (only shown if something is selected) */}
@@ -479,7 +483,7 @@ const DOBPicker = ({
             <button
               type="button"
               onClick={handleClear}
-              title="Clear date of birth"
+              title={clearTitle || `Clear ${ariaLabelPrefix.toLowerCase()}`}
               className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0"
             >
               <X className="h-4 w-4" />
@@ -506,7 +510,7 @@ const DOBPicker = ({
             <input
               type="date"
               value={value || ''}
-              max={maxDate}
+              max={maxDate || undefined}
               onChange={(e) => onChange && onChange(e.target.value)}
               className="w-full py-2 px-3 bg-white border border-gray-300 rounded-lg text-sm text-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
             />
@@ -516,7 +520,7 @@ const DOBPicker = ({
             <button
               type="button"
               onClick={handleClear}
-              title="Clear date of birth"
+              title={clearTitle || `Clear ${ariaLabelPrefix.toLowerCase()}`}
               className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0"
             >
               <X className="h-4 w-4" />

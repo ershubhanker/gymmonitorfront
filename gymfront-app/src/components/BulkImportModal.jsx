@@ -5,7 +5,7 @@ import React, { useState, useRef } from 'react';
 import { 
   X, Upload, FileSpreadsheet, Loader2, CheckCircle, XCircle, 
   AlertCircle, FileText, Download, ArrowLeft, ArrowRight,
-  HelpCircle, ChevronDown, ChevronUp, Calendar, Phone, Mail, User, Tag, DollarSign, Clock
+  HelpCircle, ChevronDown, ChevronUp, Calendar, Phone, Mail, User, Tag, DollarSign, Clock, CreditCard
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
@@ -112,6 +112,14 @@ const DB_FIELDS = [
     icon: DollarSign,
     description: 'Remaining pending balance for the member',
     example: '1000'
+  },
+  {
+    key: 'payment_method',
+    label: 'Payment Method',
+    required: false,
+    icon: CreditCard,
+    description: 'Mode of payment (Cash, UPI, Card, Net Banking, Bank Transfer, Cheque, Online)',
+    example: 'Cash, UPI, Card'
   },
   { 
     key: 'gender', 
@@ -468,6 +476,51 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
     return safeString(phone).replace(/[\s\-()+.]/g, '');
   };
 
+  const normalizePaymentMethod = (method) => {
+    if (!method || isEmpty(method)) return '';
+    const s = safeString(method).toLowerCase().trim();
+    if (!s) return '';
+    if (s === 'cash' || s.includes('cash')) return 'cash';
+    if (
+      s === 'upi' ||
+      s.includes('upi') ||
+      s.includes('gpay') ||
+      s.includes('google pay') ||
+      s.includes('phonepe') ||
+      s.includes('paytm') ||
+      s.includes('bhim') ||
+      s.includes('qr')
+    ) {
+      return 'upi';
+    }
+    if (
+      s === 'card' ||
+      s.includes('card') ||
+      s.includes('debit') ||
+      s.includes('credit') ||
+      s.includes('pos') ||
+      s.includes('swipe')
+    ) {
+      return 'card';
+    }
+    if (s === 'net_banking' || s.includes('net banking') || s.includes('netbanking')) {
+      return 'net_banking';
+    }
+    if (
+      s === 'bank_transfer' ||
+      s.includes('bank') ||
+      s.includes('neft') ||
+      s.includes('imps') ||
+      s.includes('rtgs') ||
+      s.includes('transfer')
+    ) {
+      return 'bank_transfer';
+    }
+    if (s === 'cheque' || s.includes('cheque') || s.includes('check')) return 'cheque';
+    if (s === 'online' || s.includes('online') || s.includes('razorpay')) return 'online';
+    return s.replace(/\s+/g, '_');
+  };
+
   // ============================================================
   // 📁 PARSE FILE
   // ============================================================
@@ -590,6 +643,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
           net_cost: ['net cost', 'paid', 'amount paid', 'paid amount', 'collected', 'fee paid', 'received', 'advance'],
           discount: ['discount', 'disc', 'concession', 'off'],
           balance: ['balance due', 'balance', 'due', 'pending', 'due amount', 'pending amount', 'bal', 'remaining', 'unpaid', 'outstanding'],
+          payment_method: ['payment method', 'payment mode', 'pay mode', 'mode of payment', 'payment type', 'paid via', 'pay method', 'method', 'mode'],
           gender: ['gender', 'sex'],
           date_of_birth: ['date of birth', 'dob', 'birth date', 'birthdate'],
           address: ['address', 'location', 'city', 'residence'],
@@ -688,6 +742,8 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
             mapped[field.key] = parseCost(value);
           } else if (field.key === 'duration') {
             mapped[field.key] = parseDuration(value);
+          } else if (field.key === 'payment_method') {
+            mapped[field.key] = normalizePaymentMethod(value);
           } else {
             mapped[field.key] = safeString(value);
           }
@@ -1393,6 +1449,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
                 amount_paid: amountPaid,
                 discount_applied: member.discount || 0,
                 balance_due: balanceDue,
+                payment_method: member.payment_method || 'cash',
                 payment_date: startDate
               };
               
@@ -1513,6 +1570,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
       'Net Cost',
       'Discount',
       'Balance Due',
+      'Payment Method',
       'Gender',
       'Date of Birth',
       'Address',
@@ -1536,6 +1594,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
         '1500',
         '0',
         '0',
+        'Cash',
         'Male',
         '1995-05-15',
         'Flat 101, Green Heights',
@@ -1557,6 +1616,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
         '4500',
         '500',
         '1500',
+        'UPI',
         'Female',
         '1998-08-20',
         'Sector 14, Main Road',
@@ -1573,7 +1633,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     XLSX.utils.book_append_sheet(wb, ws, 'Template');
     XLSX.writeFile(wb, 'gym_members_import_template.xlsx');
-    toast.success('Sample template downloaded with Duration & Balance Due columns!');
+    toast.success('Sample template downloaded with Duration, Balance Due & Payment Method columns!');
   };
 
   // ─── STEP 1: Upload ──────────────────────────────────────────
@@ -1883,6 +1943,7 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">End</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Cost</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Balance Due</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Payment Method</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
               </tr>
             </thead>
@@ -1927,6 +1988,15 @@ const BulkImportModal = ({ isOpen, onClose, onImportComplete }) => {
                     ) : (member.balance === 0 || member.balance === '0') ? (
                       <span className="text-gray-400">₹0</span>
                     ) : '—'}
+                  </td>
+                  <td className="px-4 py-3 text-sm">
+                    {member.payment_method ? (
+                      <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase">
+                        {member.payment_method.replace(/_/g, ' ')}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-gray-400">Cash (default)</span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-sm">
                     <span className={`px-2 py-1 rounded-full text-xs ${

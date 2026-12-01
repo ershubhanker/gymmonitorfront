@@ -304,7 +304,7 @@ export default function UpgradePlanModal({
 
                 <div>
                   <label className="block text-xs font-semibold text-gray-600 mb-1">
-                    Upgrade Effective Date <span className="text-red-500">*</span>
+                    Upgrade Date <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="date"
@@ -325,11 +325,18 @@ export default function UpgradePlanModal({
               )}
 
               {previewData?.new_end_date && (
-                <div className="text-xs bg-emerald-50/70 border border-emerald-200 rounded-lg p-2.5 flex items-center justify-between text-emerald-900">
-                  <span>New Plan Validity:</span>
-                  <span className="font-bold">
-                    {changeDate} &rarr; {previewData.new_end_date} ({selectedNewPlan?.duration_days || 0} days)
-                  </span>
+                <div className="text-xs bg-emerald-50/70 border border-emerald-200 rounded-lg p-2.5 space-y-1 text-emerald-900">
+                  <div className="flex items-center justify-between">
+                    <span>New Plan Validity:</span>
+                    <span className="font-bold">
+                      {previewData.new_start_date || currentMembership?.start_date || changeDate} &rarr; {previewData.new_end_date} ({selectedNewPlan?.duration_days || 0} days)
+                    </span>
+                  </div>
+                  {previewData.is_upgrade && previewData.new_start_date && (
+                    <p className="text-[11px] text-emerald-700">
+                      Upgraded on {changeDate} &middot; Plan start date continues from original start date ({previewData.new_start_date})
+                    </p>
+                  )}
                 </div>
               )}
             </div>

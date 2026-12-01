@@ -30,6 +30,7 @@ import WhatsAppChatScreen from '../components/admin/WhatsAppChatScreen';
 import WhatsAppLogs from '../components/WhatsAppLogs';
 import ActiveUsersTracker from '../components/admin/ActiveUsersTracker';
 import WhatsAppAccountsManager from '../components/admin/WhatsAppAccountsManager';
+import MembershipUpgradesReport from '../components/MembershipUpgradesReport';
 
 // ─── Field components ─────────────────────────────────────────────────
 
@@ -620,10 +621,19 @@ const AdminDashboard = ({ defaultTab }) => {
   const [gyms, setGyms] = useState([]);
   const [users, setUsers] = useState([]);
   const [members, setMembers] = useState([]);
+  const [memberPage, setMemberPage] = useState(1);
+  const [membersTotal, setMembersTotal] = useState(0);
+  const [loadingMembers, setLoadingMembers] = useState(false);
+  const prevMemberSearchRef = React.useRef(searchTerm);
   const [staff, setStaff] = useState([]);
   const [plans, setPlans] = useState([]);
   const [memberships, setMemberships] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [paymentPage, setPaymentPage] = useState(1);
+  const [paymentsTotal, setPaymentsTotal] = useState(0);
+  const [paymentsTotalAmount, setPaymentsTotalAmount] = useState(0);
+  const [loadingPayments, setLoadingPayments] = useState(false);
+  const prevPaymentSearchRef = React.useRef(searchTerm);
   const [leads, setLeads] = useState([]);
   const [expenses, setExpenses] = useState([]);
 
@@ -710,22 +720,42 @@ const AdminDashboard = ({ defaultTab }) => {
         api.get('/admin/dashboard/stats').catch(() => ({ data: null })),
         api.get('/admin/gyms?limit=1000').catch(() => ({ data: [] })),
         api.get('/admin/users?limit=1000').catch(() => ({ data: [] })),
-        api.get('/admin/members?limit=1000').catch(() => ({ data: [] })),
+        api.get('/admin/members?skip=0&limit=50&paginate=true').catch(() => ({ data: [] })),
         api.get('/admin/staff?limit=1000').catch(() => ({ data: [] })),
         api.get('/admin/plans?limit=1000').catch(() => ({ data: [] })),
         api.get('/admin/memberships?limit=1000').catch(() => ({ data: [] })),
-        api.get('/admin/payments?limit=1000').catch(() => ({ data: [] })),
+        api.get('/admin/payments?skip=0&limit=50&paginate=true').catch(() => ({ data: [] })),
         api.get('/admin/leads?limit=1000').catch(() => ({ data: [] })),
         api.get('/admin/expenses?limit=1000').catch(() => ({ data: [] })),
       ]);
       if (statsR.data) setStats(statsR.data);
       if (gymsR.data) setGyms(gymsR.data);
       if (usersR.data) setUsers(usersR.data);
-      if (membersR.data) setMembers(membersR.data);
+      if (membersR.data) {
+        if (Array.isArray(membersR.data)) {
+          setMembers(membersR.data);
+          const hTotal = parseInt(membersR.headers?.['x-total-count'], 10);
+          setMembersTotal(!isNaN(hTotal) ? hTotal : (statsR.data?.total_members_across_gyms || membersR.data.length));
+        } else {
+          setMembers(membersR.data.items || []);
+          setMembersTotal(membersR.data.total ?? statsR.data?.total_members_across_gyms ?? 0);
+        }
+      }
       if (staffR.data) setStaff(staffR.data);
       if (plansR.data) setPlans(plansR.data);
       if (membershipsR.data) setMemberships(membershipsR.data);
-      if (paymentsR.data) setPayments(paymentsR.data);
+      if (paymentsR.data) {
+        if (Array.isArray(paymentsR.data)) {
+          setPayments(paymentsR.data);
+          const hTotal = parseInt(paymentsR.headers?.['x-total-count'], 10);
+          setPaymentsTotal(!isNaN(hTotal) ? hTotal : (statsR.data?.total_payments || paymentsR.data.length));
+          setPaymentsTotalAmount(paymentsR.data.reduce((acc, p) => acc + (p.amount || 0), 0));
+        } else {
+          setPayments(paymentsR.data.items || []);
+          setPaymentsTotal(paymentsR.data.total ?? statsR.data?.total_payments ?? 0);
+          setPaymentsTotalAmount(paymentsR.data.total_amount ?? paymentsR.data.items?.reduce((acc, p) => acc + (p.amount || 0), 0) ?? 0);
+        }
+      }
       if (leadsR.data) setLeads(leadsR.data);
       if (expensesR.data) setExpenses(expensesR.data);
 
@@ -743,6 +773,103 @@ const AdminDashboard = ({ defaultTab }) => {
       setRefreshing(false);
     }
   };
+
+  // ─── Fetch Members (Paginated & Searched) ─────────────────────────────
+  const fetchMembersPage = useCallback(async (page = 1, search = '') => {
+    setLoadingMembers(true);
+    try {
+      const skip = (page - 1) * 50;
+      const searchParam = search && search.trim() ? `&search=${encodeURIComponent(search.trim())}` : '';
+      const res = await api.get(`/admin/members?skip=${skip}&limit=50&paginate=true${searchParam}`);
+      if (res.data) {
+        if (Array.isArray(res.data)) {
+          setMembers(res.data);
+          const headerTotal = parseInt(res.headers?.['x-total-count'], 10);
+          setMembersTotal(!isNaN(headerTotal) ? headerTotal : res.data.length);
+        } else {
+          setMembers(res.data.items || []);
+          setMembersTotal(res.data.total ?? 0);
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching members page:', err);
+    } finally {
+      setLoadingMembers(false);
+    }
+  }, []);
+
+  const handleMemberPageChange = (newPage) => {
+    const totalPages = Math.max(1, Math.ceil((membersTotal || 0) / 50));
+    if (newPage >= 1 && newPage <= totalPages && !loadingMembers) {
+      setMemberPage(newPage);
+      fetchMembersPage(newPage, searchTerm);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedTab === 'members') {
+      const isSearchChanged = prevMemberSearchRef.current !== searchTerm;
+      prevMemberSearchRef.current = searchTerm;
+      const targetPage = isSearchChanged ? 1 : memberPage;
+      if (isSearchChanged && memberPage !== 1) {
+        setMemberPage(1);
+      }
+      const timer = setTimeout(() => {
+        fetchMembersPage(targetPage, searchTerm);
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+  }, [selectedTab, memberPage, searchTerm, fetchMembersPage]);
+
+  // ─── Fetch Payments (Paginated & Searched) ────────────────────────────
+  const fetchPaymentsPage = useCallback(async (page = 1, search = '') => {
+    setLoadingPayments(true);
+    try {
+      const skip = (page - 1) * 50;
+      const searchParam = search && search.trim() ? `&search=${encodeURIComponent(search.trim())}` : '';
+      const res = await api.get(`/admin/payments?skip=${skip}&limit=50&paginate=true${searchParam}`);
+      if (res.data) {
+        if (Array.isArray(res.data)) {
+          setPayments(res.data);
+          const headerTotal = parseInt(res.headers?.['x-total-count'], 10);
+          setPaymentsTotal(!isNaN(headerTotal) ? headerTotal : res.data.length);
+          const headerAmount = parseFloat(res.headers?.['x-total-amount']);
+          setPaymentsTotalAmount(!isNaN(headerAmount) ? headerAmount : res.data.reduce((acc, p) => acc + (p.amount || 0), 0));
+        } else {
+          setPayments(res.data.items || []);
+          setPaymentsTotal(res.data.total ?? 0);
+          setPaymentsTotalAmount(res.data.total_amount ?? res.data.items?.reduce((acc, p) => acc + (p.amount || 0), 0) ?? 0);
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching payments page:', err);
+    } finally {
+      setLoadingPayments(false);
+    }
+  }, []);
+
+  const handlePaymentPageChange = (newPage) => {
+    const totalPages = Math.max(1, Math.ceil((paymentsTotal || 0) / 50));
+    if (newPage >= 1 && newPage <= totalPages && !loadingPayments) {
+      setPaymentPage(newPage);
+      fetchPaymentsPage(newPage, searchTerm);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedTab === 'payments') {
+      const isSearchChanged = prevPaymentSearchRef.current !== searchTerm;
+      prevPaymentSearchRef.current = searchTerm;
+      const targetPage = isSearchChanged ? 1 : paymentPage;
+      if (isSearchChanged && paymentPage !== 1) {
+        setPaymentPage(1);
+      }
+      const timer = setTimeout(() => {
+        fetchPaymentsPage(targetPage, searchTerm);
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+  }, [selectedTab, paymentPage, searchTerm, fetchPaymentsPage]);
 
   // ─── Gym details ──────────────────────────────────────────────────────
   const fetchGymDetails = async (gymId, gymName, showLoading = true) => {
@@ -810,10 +937,16 @@ const AdminDashboard = ({ defaultTab }) => {
     try {
       await api.put(`/${endpoint}`, formData);
       toast.success('Updated successfully!');
+      const updatedType = editModal?.type;
       closeEdit();
       if (viewingGymDetails && selectedGymId) {
         fetchGymDetails(selectedGymId, selectedGym?.name, false);
       } else {
+        if (updatedType === 'member') {
+          fetchMembersPage(memberPage, searchTerm);
+        } else if (updatedType === 'payment') {
+          fetchPaymentsPage(paymentPage, searchTerm);
+        }
         fetchAllData();
       }
     } catch (err) {
@@ -850,6 +983,11 @@ const AdminDashboard = ({ defaultTab }) => {
         }
         fetchGymDetails(selectedGymId, selectedGym?.name, false);
       } else {
+        if (currentTarget.type === 'member') {
+          fetchMembersPage(memberPage, searchTerm);
+        } else if (currentTarget.type === 'payment') {
+          fetchPaymentsPage(paymentPage, searchTerm);
+        }
         fetchAllData();
       }
     } catch (err) {
@@ -878,9 +1016,9 @@ const AdminDashboard = ({ defaultTab }) => {
         setSelectedGym((prev) =>
           prev
             ? {
-                ...prev,
-                leads: (prev.leads || []).filter((l) => !deletedSet.has(l.id)),
-              }
+              ...prev,
+              leads: (prev.leads || []).filter((l) => !deletedSet.has(l.id)),
+            }
             : prev
         );
       }
@@ -912,9 +1050,9 @@ const AdminDashboard = ({ defaultTab }) => {
         setSelectedGym((prev) =>
           prev
             ? {
-                ...prev,
-                members: (prev.members || []).filter((m) => !deletedSet.has(m.id)),
-              }
+              ...prev,
+              members: (prev.members || []).filter((m) => !deletedSet.has(m.id)),
+            }
             : prev
         );
       }
@@ -993,13 +1131,14 @@ const AdminDashboard = ({ defaultTab }) => {
   const navigation = [
     { id: 'overview', name: 'Overview', icon: Home, count: null },
     { id: 'active-users', name: 'Active Users & IP', icon: Activity, count: null },
-    { id: 'gyms', name: 'Gyms', icon: Building2, count: gyms.length },
-    { id: 'users', name: 'Users', icon: Users, count: users.length },
-    { id: 'members', name: 'Members', icon: User, count: members.length },
-    { id: 'staff', name: 'Staff', icon: Shield, count: staff.length },
+    { id: 'gyms', name: 'Gyms', icon: Building2, count: stats?.total_gyms ?? gyms.length },
+    { id: 'users', name: 'Users', icon: Users, count: stats?.total_users ?? users.length },
+    { id: 'members', name: 'Members', icon: User, count: stats?.total_members_across_gyms ?? membersTotal ?? members.length },
+    { id: 'staff', name: 'Staff', icon: Shield, count: stats?.total_staff_across_gyms ?? staff.length },
     { id: 'plans', name: 'Plans', icon: Award, count: plans.length },
     { id: 'memberships', name: 'Memberships', icon: CreditCard, count: memberships.length },
-    { id: 'payments', name: 'Payments', icon: DollarSign, count: payments.length },
+    { id: 'plan-upgrades', name: 'Upgraded Members', icon: TrendingUp, count: stats?.total_upgrades ?? null },
+    { id: 'payments', name: 'Payments', icon: DollarSign, count: stats?.total_payments ?? paymentsTotal ?? payments.length },
     { id: 'leads', name: 'Leads', icon: Target, count: leads.length },
     { id: 'expenses', name: 'Expenses', icon: Wallet, count: expenses.length },
     { id: 'attendance', name: 'Attendance', icon: Clock, count: null },
@@ -1008,6 +1147,9 @@ const AdminDashboard = ({ defaultTab }) => {
     { id: 'whatsapp', name: 'WhatsApp Logs', icon: MessageSquare, count: null },
     { id: 'whatsapp-clients', name: 'Client WABAs', icon: PhoneCall, count: null },
   ];
+
+  const memberTotalPages = Math.max(1, Math.ceil((membersTotal || 0) / 50));
+  const paymentTotalPages = Math.max(1, Math.ceil((paymentsTotal || 0) / 50));
 
   if (loading) {
     return (
@@ -1036,9 +1178,8 @@ const AdminDashboard = ({ defaultTab }) => {
 
       {/* ── SIDEBAR ── */}
       <aside
-        className={`bg-gray-900 border-r border-gray-800 flex flex-col transition-all duration-300 ease-in-out fixed inset-y-0 left-0 z-50 ${
-          mobileMenuOpen ? 'translate-x-0 w-64 shadow-2xl' : '-translate-x-full lg:translate-x-0'
-        } ${sidebarCollapsed ? 'lg:w-16' : 'lg:w-56'}`}
+        className={`bg-gray-900 border-r border-gray-800 flex flex-col transition-all duration-300 ease-in-out fixed inset-y-0 left-0 z-50 ${mobileMenuOpen ? 'translate-x-0 w-64 shadow-2xl' : '-translate-x-full lg:translate-x-0'
+          } ${sidebarCollapsed ? 'lg:w-16' : 'lg:w-56'}`}
       >
         <div className={`flex items-center justify-between px-3 h-14 border-b border-gray-800 flex-shrink-0 ${sidebarCollapsed ? 'lg:justify-center' : ''}`}>
           <div className="flex items-center gap-2">
@@ -1081,20 +1222,18 @@ const AdminDashboard = ({ defaultTab }) => {
                   setSelectedGymId(null);
                 }
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                selectedTab === item.id
-                  ? 'bg-purple-600 text-white shadow-lg shadow-purple-900/40'
-                  : 'text-gray-400 hover:text-white hover:bg-gray-800'
-              } ${sidebarCollapsed ? 'lg:justify-center' : ''}`}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${selectedTab === item.id
+                ? 'bg-purple-600 text-white shadow-lg shadow-purple-900/40'
+                : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                } ${sidebarCollapsed ? 'lg:justify-center' : ''}`}
               title={sidebarCollapsed ? item.name : ''}
             >
               <item.icon className={`h-4 w-4 flex-shrink-0 ${sidebarCollapsed ? 'lg:h-5 lg:w-5' : ''}`} />
               <span className={`flex-1 text-left ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{item.name}</span>
-              {item.count !== null && (
-                <span className={`px-1.5 py-0.5 rounded-full text-xs ${sidebarCollapsed ? 'lg:hidden' : ''} ${
-                  selectedTab === item.id ? 'bg-purple-500/50 text-white' : 'bg-gray-700 text-gray-400'
-                }`}>
-                  {item.count}
+              {item.count !== null && item.count !== undefined && (
+                <span className={`px-1.5 py-0.5 rounded-full text-xs ${sidebarCollapsed ? 'lg:hidden' : ''} ${selectedTab === item.id ? 'bg-purple-500/50 text-white' : 'bg-gray-700 text-gray-400'
+                  }`}>
+                  {typeof item.count === 'number' ? item.count.toLocaleString() : item.count}
                 </span>
               )}
             </button>
@@ -1105,9 +1244,8 @@ const AdminDashboard = ({ defaultTab }) => {
           <div className="relative">
             <button
               onClick={() => setShowUserMenu((v) => !v)}
-              className={`w-full flex items-center gap-3 p-2 rounded-lg hover:bg-gray-800 transition-colors ${
-                sidebarCollapsed ? 'lg:justify-center' : ''
-              }`}
+              className={`w-full flex items-center gap-3 p-2 rounded-lg hover:bg-gray-800 transition-colors ${sidebarCollapsed ? 'lg:justify-center' : ''
+                }`}
               title={sidebarCollapsed ? user?.full_name || 'User' : ''}
             >
               <div className="h-8 w-8 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
@@ -1171,11 +1309,10 @@ const AdminDashboard = ({ defaultTab }) => {
               <button
                 onClick={toggleWhatsApp}
                 disabled={togglingWhatsApp}
-                className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  whatsappEnabled
-                    ? 'bg-green-900/40 hover:bg-green-900/60 text-green-400 border border-green-700/50'
-                    : 'bg-red-900/40 hover:bg-red-900/60 text-red-400 border border-red-700/50'
-                } ${togglingWhatsApp ? 'opacity-50 cursor-not-allowed' : ''}`}
+                className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${whatsappEnabled
+                  ? 'bg-green-900/40 hover:bg-green-900/60 text-green-400 border border-green-700/50'
+                  : 'bg-red-900/40 hover:bg-red-900/60 text-red-400 border border-red-700/50'
+                  } ${togglingWhatsApp ? 'opacity-50 cursor-not-allowed' : ''}`}
                 title="Toggle WhatsApp messaging globally"
               >
                 {togglingWhatsApp ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MessageSquare className="h-3.5 w-3.5" />}
@@ -1186,11 +1323,10 @@ const AdminDashboard = ({ defaultTab }) => {
               <button
                 onClick={toggleEmail}
                 disabled={togglingEmail}
-                className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  emailEnabled
-                    ? 'bg-green-900/40 hover:bg-green-900/60 text-green-400 border border-green-700/50'
-                    : 'bg-red-900/40 hover:bg-red-900/60 text-red-400 border border-red-700/50'
-                } ${togglingEmail ? 'opacity-50 cursor-not-allowed' : ''}`}
+                className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${emailEnabled
+                  ? 'bg-green-900/40 hover:bg-green-900/60 text-green-400 border border-green-700/50'
+                  : 'bg-red-900/40 hover:bg-red-900/60 text-red-400 border border-red-700/50'
+                  } ${togglingEmail ? 'opacity-50 cursor-not-allowed' : ''}`}
                 title="Toggle Email notification service globally"
               >
                 {togglingEmail ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
@@ -1212,7 +1348,7 @@ const AdminDashboard = ({ defaultTab }) => {
         </nav>
 
         {/* Search / Filter Bar */}
-        {selectedTab !== 'overview' && !viewingGymDetails && selectedTab !== 'irregular-members' && selectedTab !== 'whatsapp-chat' && selectedTab !== 'whatsapp' && selectedTab !== 'whatsapp-clients' && selectedTab !== 'active-users' && (
+        {selectedTab !== 'overview' && !viewingGymDetails && selectedTab !== 'irregular-members' && selectedTab !== 'plan-upgrades' && selectedTab !== 'whatsapp-chat' && selectedTab !== 'whatsapp' && selectedTab !== 'whatsapp-clients' && selectedTab !== 'active-users' && (
           <div className="bg-gray-900/60 border-b border-gray-800 px-3 sm:px-4 lg:px-8 py-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
@@ -1531,14 +1667,28 @@ const AdminDashboard = ({ defaultTab }) => {
           {/* MEMBERS */}
           {selectedTab === 'members' && (
             <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
-              <div className="px-5 py-3 border-b border-gray-800">
-                <p className="text-sm font-medium text-gray-300">{filteredMembers.length} members</p>
+              <div className="px-5 py-3 border-b border-gray-800 flex items-center justify-between">
+                <p className="text-sm font-medium text-gray-300">
+                  {membersTotal > 0 ? (
+                    <>
+                      Showing <span className="text-white font-semibold">{members.length > 0 ? ((memberPage - 1) * 50) + 1 : 0}</span> - <span className="text-white font-semibold">{Math.min(memberPage * 50, membersTotal)}</span> of <span className="text-white font-semibold">{membersTotal.toLocaleString()}</span> members
+                    </>
+                  ) : (
+                    <span>0 members</span>
+                  )}
+                </p>
+                {loadingMembers && (
+                  <div className="flex items-center gap-2 text-xs text-purple-400">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Loading...</span>
+                  </div>
+                )}
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-[950px] w-full text-sm">
                   <TableHeader cols={['ID', 'Member', 'Email', 'Phone', 'Gender', 'DOB', 'Gym', 'Current Plan', 'Total Paid', 'Status', 'Joined', 'Actions']} />
                   <tbody className="divide-y divide-gray-800">
-                    {filteredMembers.map((m) => (
+                    {members.map((m) => (
                       <tr key={m.id} className="hover:bg-gray-800/40 transition-colors">
                         <td className="px-4 py-3 text-xs text-gray-500 font-mono">#{m.id}</td>
                         <td className="px-4 py-3">
@@ -1569,8 +1719,90 @@ const AdminDashboard = ({ defaultTab }) => {
                     ))}
                   </tbody>
                 </table>
-                {filteredMembers.length === 0 && <EmptyRow text="No members found" />}
+                {members.length === 0 && <EmptyRow text="No members found" />}
               </div>
+
+              {/* Pagination */}
+              {memberTotalPages > 1 && (
+                <div className="px-5 py-4 border-t border-gray-800 flex flex-wrap items-center justify-between gap-3 bg-gray-900/50">
+                  <div className="flex items-center gap-3 text-xs text-gray-400">
+                    <span>
+                      Showing <span className="text-white font-medium">{members.length > 0 ? ((memberPage - 1) * 50) + 1 : 0}</span>
+                      {' - '}
+                      <span className="text-white font-medium">
+                        {Math.min(memberPage * 50, membersTotal)}
+                      </span>
+                      {' of '}
+                      <span className="text-white font-medium">{membersTotal.toLocaleString()}</span> members
+                    </span>
+                    <span className="text-gray-600">|</span>
+                    <span>Page {memberPage} of {memberTotalPages}</span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleMemberPageChange(memberPage - 1)}
+                      disabled={memberPage === 1 || loadingMembers}
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-gray-800"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Previous
+                    </button>
+
+                    {/* Page numbers */}
+                    <div className="flex items-center gap-1">
+                      {Array.from({ length: Math.min(5, memberTotalPages) }, (_, i) => {
+                        let pageNum;
+                        if (memberTotalPages <= 5) {
+                          pageNum = i + 1;
+                        } else if (memberPage <= 3) {
+                          pageNum = i + 1;
+                        } else if (memberPage >= memberTotalPages - 2) {
+                          pageNum = memberTotalPages - 4 + i;
+                        } else {
+                          pageNum = memberPage - 2 + i;
+                        }
+
+                        return (
+                          <button
+                            key={pageNum}
+                            onClick={() => handleMemberPageChange(pageNum)}
+                            disabled={loadingMembers}
+                            className={`w-8 h-8 rounded-lg text-xs font-medium transition-colors ${memberPage === pageNum
+                              ? 'bg-purple-600 text-white font-semibold'
+                              : 'bg-gray-800 hover:bg-gray-700 text-gray-300'
+                              }`}
+                          >
+                            {pageNum}
+                          </button>
+                        );
+                      })}
+
+                      {memberTotalPages > 5 && memberPage < memberTotalPages - 2 && (
+                        <>
+                          <span className="text-gray-500 text-xs px-1">...</span>
+                          <button
+                            onClick={() => handleMemberPageChange(memberTotalPages)}
+                            disabled={loadingMembers}
+                            className="w-8 h-8 rounded-lg text-xs font-medium bg-gray-800 hover:bg-gray-700 text-gray-300 transition-colors"
+                          >
+                            {memberTotalPages}
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    <button
+                      onClick={() => handleMemberPageChange(memberPage + 1)}
+                      disabled={memberPage === memberTotalPages || loadingMembers}
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-gray-800"
+                    >
+                      Next
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1730,16 +1962,32 @@ const AdminDashboard = ({ defaultTab }) => {
           {selectedTab === 'payments' && (
             <div className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
               <div className="px-5 py-3 border-b border-gray-800 flex items-center justify-between">
-                <p className="text-sm font-medium text-gray-300">{filteredPayments.length} payments</p>
-                <p className="text-sm font-semibold text-emerald-400">
-                  Total: {formatCurrency(filteredPayments.reduce((acc, p) => acc + (p.amount || 0), 0))}
+                <p className="text-sm font-medium text-gray-300">
+                  {paymentsTotal > 0 ? (
+                    <>
+                      Showing <span className="text-white font-semibold">{payments.length > 0 ? ((paymentPage - 1) * 50) + 1 : 0}</span> - <span className="text-white font-semibold">{Math.min(paymentPage * 50, paymentsTotal)}</span> of <span className="text-white font-semibold">{paymentsTotal.toLocaleString()}</span> payments
+                    </>
+                  ) : (
+                    <span>0 payments</span>
+                  )}
                 </p>
+                <div className="flex items-center gap-4">
+                  {loadingPayments && (
+                    <div className="flex items-center gap-2 text-xs text-purple-400">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Loading...</span>
+                    </div>
+                  )}
+                  <p className="text-sm font-semibold text-emerald-400">
+                    Total: {formatCurrency(paymentsTotalAmount)}
+                  </p>
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-[800px] w-full text-sm">
                   <TableHeader cols={['ID', 'Txn ID', 'Member', 'Gym', 'Amount', 'Method', 'Date', 'Status', 'Actions']} />
                   <tbody className="divide-y divide-gray-800">
-                    {filteredPayments.map((p) => (
+                    {payments.map((p) => (
                       <tr key={p.id} className="hover:bg-gray-800/40 transition-colors">
                         <td className="px-4 py-3 text-xs text-gray-500 font-mono">#{p.id}</td>
                         <td className="px-4 py-3 text-xs text-gray-400 font-mono">{p.transaction_id || '—'}</td>
@@ -1764,8 +2012,90 @@ const AdminDashboard = ({ defaultTab }) => {
                     ))}
                   </tbody>
                 </table>
-                {filteredPayments.length === 0 && <EmptyRow text="No payments found" />}
+                {payments.length === 0 && <EmptyRow text="No payments found" />}
               </div>
+
+              {/* Pagination */}
+              {paymentTotalPages > 1 && (
+                <div className="px-5 py-4 border-t border-gray-800 flex flex-wrap items-center justify-between gap-3 bg-gray-900/50">
+                  <div className="flex items-center gap-3 text-xs text-gray-400">
+                    <span>
+                      Showing <span className="text-white font-medium">{payments.length > 0 ? ((paymentPage - 1) * 50) + 1 : 0}</span>
+                      {' - '}
+                      <span className="text-white font-medium">
+                        {Math.min(paymentPage * 50, paymentsTotal)}
+                      </span>
+                      {' of '}
+                      <span className="text-white font-medium">{paymentsTotal.toLocaleString()}</span> payments
+                    </span>
+                    <span className="text-gray-600">|</span>
+                    <span>Page {paymentPage} of {paymentTotalPages}</span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handlePaymentPageChange(paymentPage - 1)}
+                      disabled={paymentPage === 1 || loadingPayments}
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-gray-800"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Previous
+                    </button>
+
+                    {/* Page numbers */}
+                    <div className="flex items-center gap-1">
+                      {Array.from({ length: Math.min(5, paymentTotalPages) }, (_, i) => {
+                        let pageNum;
+                        if (paymentTotalPages <= 5) {
+                          pageNum = i + 1;
+                        } else if (paymentPage <= 3) {
+                          pageNum = i + 1;
+                        } else if (paymentPage >= paymentTotalPages - 2) {
+                          pageNum = paymentTotalPages - 4 + i;
+                        } else {
+                          pageNum = paymentPage - 2 + i;
+                        }
+
+                        return (
+                          <button
+                            key={pageNum}
+                            onClick={() => handlePaymentPageChange(pageNum)}
+                            disabled={loadingPayments}
+                            className={`w-8 h-8 rounded-lg text-xs font-medium transition-colors ${paymentPage === pageNum
+                              ? 'bg-purple-600 text-white font-semibold'
+                              : 'bg-gray-800 hover:bg-gray-700 text-gray-300'
+                              }`}
+                          >
+                            {pageNum}
+                          </button>
+                        );
+                      })}
+
+                      {paymentTotalPages > 5 && paymentPage < paymentTotalPages - 2 && (
+                        <>
+                          <span className="text-gray-500 text-xs px-1">...</span>
+                          <button
+                            onClick={() => handlePaymentPageChange(paymentTotalPages)}
+                            disabled={loadingPayments}
+                            className="w-8 h-8 rounded-lg text-xs font-medium bg-gray-800 hover:bg-gray-700 text-gray-300 transition-colors"
+                          >
+                            {paymentTotalPages}
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    <button
+                      onClick={() => handlePaymentPageChange(paymentPage + 1)}
+                      disabled={paymentPage === paymentTotalPages || loadingPayments}
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-gray-800"
+                    >
+                      Next
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1861,6 +2191,11 @@ const AdminDashboard = ({ defaultTab }) => {
 
           {/* IRREGULAR MEMBERS */}
           {selectedTab === 'irregular-members' && <IrregularMembers />}
+
+          {/* UPGRADED MEMBERS */}
+          {selectedTab === 'plan-upgrades' && (
+            <MembershipUpgradesReport variant="admin" gyms={gyms} />
+          )}
 
           {/* WHATSAPP CHAT / LIVE REPLIES */}
           {selectedTab === 'whatsapp-chat' && (

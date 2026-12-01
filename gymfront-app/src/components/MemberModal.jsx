@@ -1448,6 +1448,15 @@ const PlanChangePreview = ({
         </div>
       </div>
 
+      {previewData.new_end_date && (
+        <div className="text-xs bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-2 flex items-center justify-between text-blue-900">
+          <span>New Plan Validity:</span>
+          <span className="font-semibold">
+            {previewData.new_start_date || previewData.membership_start_date} &rarr; {previewData.new_end_date}
+          </span>
+        </div>
+      )}
+
       <div className="border-t border-gray-200 pt-2">
         <div className="grid grid-cols-3 gap-2 text-xs">
           <div>
@@ -1969,15 +1978,20 @@ const MembershipSelector = ({
                   Start Date <span className="text-red-500">*</span>
                 </span>
               </label>
-              <input 
-                type="date" 
-                value={formData.membership_start_date} 
-                onChange={(e) => {
-                  setFormData(prev => ({ ...prev, membership_start_date: e.target.value }));
-                  setFormData(prev => ({ ...prev, custom_due_date: '' }));
+              <DOBPicker
+                value={formData.membership_start_date}
+                onChange={(val) => {
+                  setFormData(prev => ({
+                    ...prev,
+                    membership_start_date: val,
+                    custom_due_date: ''
+                  }));
                 }}
-                className={inputCls} 
-                style={{ colorScheme: 'light' }} 
+                minYear={2020}
+                maxYear={new Date().getFullYear() + 5}
+                showAge={false}
+                ariaLabelPrefix="Start Date"
+                clearTitle="Clear start date"
               />
               {formData.membership_start_date && (
                 <p className="text-xs text-gray-500 mt-1">

@@ -54,6 +54,7 @@ import WhatsAppNotifications from './WhatsAppNotifications';
 import WhatsAppContactNotice from '../components/WhatsAppContactNotice';
 import WhatsAppChatScreen from '../components/admin/WhatsAppChatScreen';
 import BillingSettings from './BillingSettings'; // ✅ NEW — SaaS billing tab
+import MembershipUpgradesReport from '../components/MembershipUpgradesReport';
 
 const AUTO_REFRESH_INTERVAL = 60000;
 
@@ -1144,6 +1145,14 @@ const Dashboard = () => {
         name: 'Historical Invoices', 
         icon: FileText, 
         id: 'historical-invoices',
+        section: 'reports'
+      });
+    }
+    if (canSeeMembers || canSeeMemberships) {
+      nav.push({
+        name: 'Upgraded Members',
+        icon: TrendingUp,
+        id: 'plan-upgrades',
         section: 'reports'
       });
     }
@@ -2660,6 +2669,18 @@ const Dashboard = () => {
           )}
           {activeTab === 'trainer-schedule' && <TrainerSchedule />}
           {activeTab === 'historical-invoices' && <HistoricalInvoices />}
+          {activeTab === 'plan-upgrades' && (canSeeMembers || canSeeMemberships) && (
+            <MembershipUpgradesReport
+              variant="gym"
+              onSelectMember={(memberId) => {
+                setSelectedMemberId(null);
+                setTimeout(() => {
+                  setSelectedMemberId(memberId);
+                  setActiveTab('members');
+                }, 0);
+              }}
+            />
+          )}
           {activeTab === 'whatsapp-chat' && (
             <WhatsAppChatScreen onNavigateToConnect={() => navigateToProfile('whatsapp')} />
           )}
