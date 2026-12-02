@@ -189,12 +189,50 @@ export default function WhatsAppAccountsManager({ onSelectGym }) {
   // Set Active Phone State
   const [settingActivePhoneId, setSettingActivePhoneId] = useState(null);
 
+  // Date Range Filter for Own WABA Message Usage
+  const [datePreset, setDatePreset] = useState('all'); // 'all' | 'today' | '7d' | '30d' | 'custom'
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+
+  const getLocalYMD = (d) => {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  const applyDatePreset = (preset) => {
+    setDatePreset(preset);
+    const now = new Date();
+    const todayStr = getLocalYMD(now);
+    if (preset === 'all') {
+      setStartDate('');
+      setEndDate('');
+    } else if (preset === 'today') {
+      setStartDate(todayStr);
+      setEndDate(todayStr);
+    } else if (preset === '7d') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 6);
+      setStartDate(getLocalYMD(d));
+      setEndDate(todayStr);
+    } else if (preset === '30d') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 29);
+      setStartDate(getLocalYMD(d));
+      setEndDate(todayStr);
+    }
+  };
+
   const fetchAccounts = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
 
     try {
-      const res = await api.get('/admin/whatsapp/client-accounts');
+      const params = {};
+      if (startDate) params.start_date = startDate;
+      if (endDate) params.end_date = endDate;
+      const res = await api.get('/admin/whatsapp/client-accounts', { params });
       if (res.data) {
         setData(res.data);
         if (res.data.error) {
@@ -211,7 +249,7 @@ export default function WhatsAppAccountsManager({ onSelectGym }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [startDate, endDate]);
 
   useEffect(() => {
     fetchAccounts();
@@ -473,7 +511,7 @@ export default function WhatsAppAccountsManager({ onSelectGym }) {
         </div>
 
         {/* Metric Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-6">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mt-6">
           <div className="bg-gray-900/80 border border-gray-800 rounded-xl p-4 flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-gray-400">Total Meta WABAs</p>
@@ -517,6 +555,26 @@ export default function WhatsAppAccountsManager({ onSelectGym }) {
               <Pause className="h-5 w-5 fill-current" />
             </div>
           </div>
+
+          <div className="bg-gray-900/80 border border-emerald-900/60 rounded-xl p-4 flex items-center justify-between col-span-2 lg:col-span-1">
+            <div>
+              <p className="text-xs font-medium text-gray-400">
+                Own WABA Sent {startDate || endDate ? '(Range)' : '(Total)'}
+              </p>
+              <p className="text-2xl font-bold text-emerald-300 mt-1">
+                {(data.usage_summary?.total_own_waba_sent || 0).toLocaleString('en-IN')}
+              </p>
+              <p className="text-[11px] text-gray-400 mt-0.5">
+                Today: <span className="text-white font-semibold">{data.usage_summary?.total_own_waba_today || 0}</span>
+                {(data.usage_summary?.total_platform_fallback || 0) > 0 && (
+                  <span className="ml-2 text-amber-400">• Fallback: {data.usage_summary.total_platform_fallback}</span>
+                )}
+              </p>
+            </div>
+            <div className="p-2.5 bg-emerald-500/10 rounded-lg text-emerald-400">
+              <Send className="h-5 w-5" />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -535,7 +593,7 @@ export default function WhatsAppAccountsManager({ onSelectGym }) {
       )}
 
       {/* ── FILTER & SEARCH CONTROLS ── */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
           <input
@@ -546,7 +604,46 @@ export default function WhatsAppAccountsManager({ onSelectGym }) {
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Date Preset & Custom Range */}
+          <div className="flex bg-gray-900 border border-gray-800 rounded-xl p-1 text-xs">
+            {[
+              { id: 'all', label: 'All Time' },
+              { id: 'today', label: 'Today' },
+              { id: '7d', label: '7D' },
+              { id: '30d', label: '30D' },
+              { id: 'custom', label: 'Custom' },
+            ].map((p) => (
+              <button
+                key={p.id}
+                onClick={() => applyDatePreset(p.id)}
+                className={`px-2.5 py-1.5 rounded-lg font-medium transition-colors ${
+                  datePreset === p.id ? 'bg-indigo-600 text-white' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          {datePreset === 'custom' && (
+            <div className="flex items-center gap-1.5 bg-gray-900 border border-gray-800 rounded-xl px-2.5 py-1">
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="bg-transparent text-xs text-white focus:outline-none"
+              />
+              <span className="text-gray-500 text-xs">to</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="bg-transparent text-xs text-white focus:outline-none"
+              />
+            </div>
+          )}
+
           <span className="text-xs text-gray-400 hidden sm:inline">Filter:</span>
           <div className="flex bg-gray-900 border border-gray-800 rounded-xl p-1">
             <button
@@ -831,12 +928,68 @@ export default function WhatsAppAccountsManager({ onSelectGym }) {
                             {gym.whatsapp_phone_number || '—'}
                           </span>
                         </div>
-                        <div className="flex justify-between items-center py-1">
+                        <div className="flex justify-between items-center py-1 border-b border-gray-800/50">
                           <span className="text-gray-400">Active Sender ID:</span>
                           <code className="font-mono text-[11px] text-gray-300 bg-gray-900 px-1.5 py-0.5 rounded border border-gray-800">
                             {gym.whatsapp_phone_number_id || 'Not Set'}
                           </code>
                         </div>
+
+                        {/* Admin-Only Own WABA Message Usage Breakdown */}
+                        {gym.message_stats && (
+                          <div className="mt-2 pt-2 space-y-2">
+                            <div className="grid grid-cols-3 gap-2">
+                              <div className="bg-gray-900/90 border border-emerald-900/50 rounded-lg p-2">
+                                <span className="text-[10px] text-gray-400 block">
+                                  Own WABA {startDate || endDate ? '(Range)' : 'Sent'}
+                                </span>
+                                <span className="text-sm font-bold text-emerald-300">
+                                  {(gym.message_stats.own_waba_range || 0).toLocaleString('en-IN')}
+                                </span>
+                              </div>
+                              <div className="bg-gray-900/90 border border-gray-800 rounded-lg p-2">
+                                <span className="text-[10px] text-gray-400 block">Today / 30d</span>
+                                <span className="text-sm font-bold text-white">
+                                  {gym.message_stats.own_waba_today || 0}
+                                  <span className="text-[11px] text-gray-400 font-normal">
+                                    {' '}/ {(gym.message_stats.own_waba_30d || 0).toLocaleString('en-IN')}
+                                  </span>
+                                </span>
+                              </div>
+                              <div className="bg-gray-900/90 border border-gray-800 rounded-lg p-2">
+                                <span className="text-[10px] text-gray-400 block">Fallback / Failed</span>
+                                <span className="text-sm font-bold">
+                                  <span className={(gym.message_stats.platform_fallback || 0) > 0 ? 'text-amber-400' : 'text-gray-300'}>
+                                    {gym.message_stats.platform_fallback || 0}
+                                  </span>
+                                  <span className="text-gray-500 font-normal"> / </span>
+                                  <span className={(gym.message_stats.own_waba_failed || 0) > 0 ? 'text-red-400' : 'text-gray-300'}>
+                                    {gym.message_stats.own_waba_failed || 0}
+                                  </span>
+                                </span>
+                              </div>
+                            </div>
+
+                            {gym.message_stats.by_type && Object.keys(gym.message_stats.by_type).length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {Object.entries(gym.message_stats.by_type).map(([tkey, count]) => (
+                                  <span
+                                    key={tkey}
+                                    className="px-2 py-0.5 rounded bg-gray-900 border border-gray-800 text-[10px] text-gray-300"
+                                  >
+                                    {tkey.replace(/_/g, ' ')}: <strong className="text-white">{count}</strong>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            {gym.message_stats.last_sent_at && (
+                              <p className="text-[10px] text-gray-500">
+                                Last Own-WABA Message: {new Date(gym.message_stats.last_sent_at).toLocaleString('en-IN')}
+                              </p>
+                            )}
+                          </div>
+                        )}
                         {gym.whatsapp_phone_number_id && !phones.some((p) => p.id === gym.whatsapp_phone_number_id) && (
                           <div className="mt-2 p-2 bg-amber-950/60 border border-amber-800/70 rounded-lg text-amber-300 text-[11px] flex items-start gap-1.5">
                             <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
@@ -966,6 +1119,84 @@ export default function WhatsAppAccountsManager({ onSelectGym }) {
           })}
         </div>
       )}
+
+      {/* Fallback DB-only WABA usage table for any connected gyms not returned by Meta Graph API */}
+      {!loading && (() => {
+        const localOnlyGyms = (data.gyms || []).filter((g) => {
+          if (g.is_linked_here || !g.message_stats) return false;
+          if (!searchTerm.trim()) return true;
+          const q = searchTerm.toLowerCase();
+          return (
+            (g.name || '').toLowerCase().includes(q) ||
+            (g.whatsapp_waba_id || '').toLowerCase().includes(q) ||
+            (g.whatsapp_phone_number || '').toLowerCase().includes(q)
+          );
+        });
+        if (localOnlyGyms.length === 0) return null;
+        return (
+          <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5 shadow-md space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Send className="h-4 w-4 text-emerald-400" />
+                Connected Gyms — Own WABA Usage ({localOnlyGyms.length})
+              </h3>
+              <span className="text-xs text-gray-400">From database message logs</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-xs text-left">
+                <thead className="text-gray-400 border-b border-gray-800">
+                  <tr>
+                    <th className="py-2 pr-4">Gym</th>
+                    <th className="py-2 pr-4">WABA ID / Number</th>
+                    <th className="py-2 pr-4">Own WABA Sent</th>
+                    <th className="py-2 pr-4">Today / 30d</th>
+                    <th className="py-2 pr-4">Fallback / Failed</th>
+                    <th className="py-2 pr-4">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800/70">
+                  {localOnlyGyms.map((g) => (
+                    <tr key={g.id} className="text-gray-200">
+                      <td className="py-2.5 pr-4 font-semibold text-white">
+                        {g.name} <span className="text-gray-500 font-mono">#{g.id}</span>
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono text-gray-300">
+                        <div>{g.whatsapp_waba_id || '—'}</div>
+                        <div className="text-[11px] text-purple-300">{g.whatsapp_phone_number || ''}</div>
+                      </td>
+                      <td className="py-2.5 pr-4 font-bold text-emerald-300">
+                        {(g.message_stats.own_waba_range || 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-2.5 pr-4">
+                        {g.message_stats.own_waba_today || 0} / {(g.message_stats.own_waba_30d || 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-2.5 pr-4">
+                        <span className={(g.message_stats.platform_fallback || 0) > 0 ? 'text-amber-400 font-semibold' : ''}>
+                          {g.message_stats.platform_fallback || 0}
+                        </span>
+                        {' / '}
+                        <span className={(g.message_stats.own_waba_failed || 0) > 0 ? 'text-red-400 font-semibold' : ''}>
+                          {g.message_stats.own_waba_failed || 0}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pr-4">
+                        {onSelectGym && (
+                          <button
+                            onClick={() => onSelectGym(g.id, g.name)}
+                            className="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-purple-300 rounded-lg border border-gray-700"
+                          >
+                            View Gym
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── MODAL: LINK WABA TO GYM ── */}
       {linkModalAccount && (

@@ -448,6 +448,46 @@ const GymDetails = ({
               </span>
             </div>
           </div>
+
+          {currentGym.whatsapp_message_stats && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-gray-800/80 text-xs">
+              <div className="bg-gray-900/70 border border-emerald-900/40 rounded-xl p-3">
+                <span className="text-gray-400 block text-[11px]">Messages Sent (Own WABA)</span>
+                <span className="text-lg font-bold text-emerald-300 mt-0.5 block">
+                  {(currentGym.whatsapp_message_stats.own_waba_total || 0).toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div className="bg-gray-900/70 border border-gray-800 rounded-xl p-3">
+                <span className="text-gray-400 block text-[11px]">Today / Last 30 Days</span>
+                <span className="text-lg font-bold text-white mt-0.5 block">
+                  {currentGym.whatsapp_message_stats.own_waba_today || 0}
+                  <span className="text-xs text-gray-400 font-normal">
+                    {' '}/ {(currentGym.whatsapp_message_stats.own_waba_30d || 0).toLocaleString('en-IN')}
+                  </span>
+                </span>
+              </div>
+              <div className="bg-gray-900/70 border border-gray-800 rounded-xl p-3">
+                <span className="text-gray-400 block text-[11px]">Fallback / Failed</span>
+                <span className="text-lg font-bold mt-0.5 block">
+                  <span className={(currentGym.whatsapp_message_stats.platform_fallback || 0) > 0 ? 'text-amber-400' : 'text-gray-300'}>
+                    {currentGym.whatsapp_message_stats.platform_fallback || 0}
+                  </span>
+                  <span className="text-gray-500 font-normal"> / </span>
+                  <span className={(currentGym.whatsapp_message_stats.own_waba_failed || 0) > 0 ? 'text-red-400' : 'text-gray-300'}>
+                    {currentGym.whatsapp_message_stats.own_waba_failed || 0}
+                  </span>
+                </span>
+              </div>
+              <div className="bg-gray-900/70 border border-gray-800 rounded-xl p-3">
+                <span className="text-gray-400 block text-[11px]">Last Own-WABA Send</span>
+                <span className="text-xs font-medium text-gray-200 mt-1 block">
+                  {currentGym.whatsapp_message_stats.last_sent_at
+                    ? formatDate(currentGym.whatsapp_message_stats.last_sent_at)
+                    : 'No sends yet'}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
