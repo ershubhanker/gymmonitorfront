@@ -6,11 +6,12 @@ import {
   MessageSquare, Clock, Calendar, FileText, Download,
   UserCheck, UserMinus, TrendingUp, TrendingDown,
   Shield, Eye, RefreshCw, Trash2, Edit, Copy, Plus,
-  AlertTriangle, Info
+  AlertTriangle, Info, FileSpreadsheet
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import toast from 'react-hot-toast';
+import ExcelWhatsAppBulkImport from '../components/ExcelWhatsAppBulkImport';
 
 const WhatsAppNotifications = () => {
   const { user } = useAuth();
@@ -391,6 +392,17 @@ const WhatsAppNotifications = () => {
           Bulk Notification
         </button>
         <button
+          onClick={() => setActiveTab('excel')}
+          className={`flex-1 py-3 px-4 rounded-lg font-medium transition-all flex items-center justify-center gap-2 ${
+            activeTab === 'excel'
+              ? 'bg-gradient-to-r from-emerald-600 to-blue-600 text-white shadow-lg'
+              : 'text-gray-600 hover:bg-gray-50'
+          }`}
+        >
+          <FileSpreadsheet className="h-5 w-5" />
+          Import Excel Sheet
+        </button>
+        <button
           onClick={() => setActiveTab('single')}
           className={`flex-1 py-3 px-4 rounded-lg font-medium transition-all flex items-center justify-center gap-2 ${
             activeTab === 'single'
@@ -411,7 +423,15 @@ const WhatsAppNotifications = () => {
               <h2 className="text-lg font-bold text-gray-800">Bulk Notification</h2>
               <p className="text-sm text-gray-500">Send notifications to multiple members at once</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveTab('excel')}
+                className="text-sm bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition-colors"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                Import Excel Sheet
+              </button>
               <button
                 onClick={() => {
                   const activeMembers = members.filter(m => m.status === 'active').map(m => m.id);
@@ -574,6 +594,17 @@ const WhatsAppNotifications = () => {
             </button>
           </div>
         </div>
+      )}
+
+      {/* Import Excel Sheet Tab */}
+      {activeTab === 'excel' && (
+        <ExcelWhatsAppBulkImport
+          onSent={() => {
+            if (showLogs) {
+              setTimeout(() => fetchLogs(), 5000);
+            }
+          }}
+        />
       )}
 
       {/* Single Notification Tab */}
