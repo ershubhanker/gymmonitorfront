@@ -72,6 +72,7 @@ const Balance = () => {
   // ===== Balance Notification State =====
   const [notifyingMemberId, setNotifyingMemberId] = useState(null);
   const [notifyingAll, setNotifyingAll] = useState(false);
+  const [deletingPaymentId, setDeletingPaymentId] = useState(null);
   
   // ===== Payment allocation state =====
   const [paymentAllocation, setPaymentAllocation] = useState({
@@ -268,12 +269,15 @@ const Balance = () => {
       
       const formattedHistory = historyData.map(item => {
         const rawDate = item.payment_date || item.created_at || item.transaction_date || new Date().toISOString();
+        const isPt = item.payment_type === 'pt' || String(item.transaction_id || '').startsWith('PT-') || String(item.notes || '').includes('PT Payment for session #');
         
         return {
-          id: item.id || `payment_${Date.now()}_${Math.random()}`,
+          id: item.id,
           amount: item.amount || item.paid_amount || item.payment_amount || 0,
           payment_method: item.payment_method || item.method || 'N/A',
           payment_date: rawDate,
+          transaction_id: item.transaction_id || '',
+          payment_type: isPt ? 'pt' : 'membership',
           notes: item.notes || item.remarks || item.description || '',
           status: item.status || 'completed'
         };
@@ -586,47 +590,34 @@ const Balance = () => {
     
     setClearingBalance(true);
     try {
-      const amountToClear = getTotalBalance(memberToClear);
+      const removeMembership = clearBalanceType === 'all' || clearBalanceType === 'membership';
+      const removePt = clearBalanceType === 'all' || clearBalanceType === 'pt';
+      const membershipDue = removeMembership ? (memberToClear.balance_due || 0) : 0;
+      const ptDue = removePt ? (memberToClear.pt_balance || 0) : 0;
+      const amountToRemove = membershipDue + ptDue;
       
-      if (amountToClear <= 0) {
-        toast.info('This member has no balance to clear');
+      if (amountToRemove <= 0) {
+        toast.info('No selected balance to remove');
         setShowClearBalanceModal(false);
         setMemberToClear(null);
         setClearingBalance(false);
         return;
       }
-      
-      const allocation = calculateAllocation(amountToClear, memberToClear);
-      
-      if (allocation.membership > 0 && memberToClear.membership_id) {
-        await api.post(`/gym/memberships/${memberToClear.membership_id}/partial-payment`, {
-          membership_id: memberToClear.membership_id,
-          amount: allocation.membership,
-          payment_method: 'adjustment',
-          notes: clearBalanceNotes || `Membership balance cleared - ${formatCurrency(allocation.membership)} adjusted`,
-          payment_date: new Date().toISOString()
-        });
-        console.log('✅ Membership balance cleared');
-      }
-      
-      if (allocation.pt > 0 && memberToClear.pt_session_id) {
-        await api.post(`/gym/personal-training/${memberToClear.pt_session_id}/payment`, {
-          amount: allocation.pt,
-          payment_method: 'adjustment',
-          notes: clearBalanceNotes || `PT balance cleared - ${formatCurrency(allocation.pt)} adjusted`,
-          payment_date: new Date().toISOString()
-        });
-        console.log('✅ PT balance cleared');
-      }
-      
+
+      const response = await api.post('/gym/balance/remove-entry', {
+        member_id: memberToClear.member_id,
+        membership_id: memberToClear.membership_id || null,
+        pt_session_id: memberToClear.pt_session_id || null,
+        remove_membership_balance: removeMembership,
+        remove_pt_balance: removePt,
+        notes: clearBalanceNotes || 'Wrong balance entry removed'
+      });
+
       toast.success(
         <div>
-          <p className="font-bold">✓ Balance Cleared Successfully!</p>
-          <p className="text-sm mt-1">Amount: {formatCurrency(amountToClear)}</p>
-          <p className="text-sm text-green-600">All balances are now ₹0</p>
-          {allocation.pt > 0 && (
-            <p className="text-sm text-purple-600">✓ PT balance cleared</p>
-          )}
+          <p className="font-bold">✓ Balance Entry Removed!</p>
+          <p className="text-sm mt-1">Removed: {formatCurrency(response.data?.total_removed ?? amountToRemove)}</p>
+          <p className="text-xs text-green-700">Revenue unchanged & biometric access updated</p>
           {clearBalanceNotes && (
             <p className="text-sm text-gray-600 mt-1">Note: {clearBalanceNotes}</p>
           )}
@@ -636,13 +627,57 @@ const Balance = () => {
       
       setShowClearBalanceModal(false);
       setMemberToClear(null);
+      setClearBalanceNotes('');
       await fetchBalanceData();
       
     } catch (error) {
-      console.error('Clear balance error:', error);
-      toast.error(error.response?.data?.detail || 'Failed to clear balance');
+      console.error('Remove balance error:', error);
+      toast.error(error.response?.data?.detail || 'Failed to remove balance entry');
     } finally {
       setClearingBalance(false);
+    }
+  };
+
+  const handleDeletePaymentEntry = async (payment) => {
+    if (!payment?.id || typeof payment.id !== 'number') {
+      toast.error('Cannot delete this payment entry (missing valid ID)');
+      return;
+    }
+    const amtText = formatCurrency(payment.amount || 0);
+    if (!window.confirm(
+      `Remove this wrong payment entry of ${amtText}?\n\n` +
+      `This will reverse the payment from the member's balance, update revenue, and re-sync biometric door access.`
+    )) {
+      return;
+    }
+
+    setDeletingPaymentId(payment.id);
+    try {
+      await api.delete(`/gym/payments/${payment.id}`);
+      toast.success(`Removed payment of ${amtText}. Balance & biometric access updated.`);
+
+      if (selectedMember?.member_id) {
+        await fetchPaymentHistory(selectedMember.member_id);
+        try {
+          const balRes = await api.get(`/gym/members/${selectedMember.member_id}/balance`);
+          if (balRes.data) {
+            setSelectedMember(prev => prev ? {
+              ...prev,
+              balance_due: balRes.data.balance_due ?? prev.balance_due,
+              pt_balance: balRes.data.pt_balance ?? prev.pt_balance,
+              amount_paid: balRes.data.amount_paid ?? prev.amount_paid,
+              has_pt_balance: (balRes.data.pt_balance ?? prev.pt_balance ?? 0) > 0,
+            } : prev);
+          }
+        } catch (_) { /* ignore */ }
+      }
+      await fetchBalanceData();
+      window.dispatchEvent(new CustomEvent('paymentDeleted', { detail: { paymentId: payment.id } }));
+    } catch (error) {
+      console.error('Error deleting balance payment entry:', error);
+      toast.error(error.response?.data?.detail || 'Failed to remove payment entry');
+    } finally {
+      setDeletingPaymentId(null);
     }
   };
 
@@ -1304,10 +1339,10 @@ const Balance = () => {
                             <button
                               onClick={() => openClearBalanceModal(member)}
                               className="inline-flex items-center px-3 py-1.5 bg-red-50 text-red-600 text-sm rounded-lg hover:bg-red-100 transition-colors"
-                              title="Clear Balance"
+                              title="Remove Wrong Balance Entry"
                             >
                               <Trash2 className="h-4 w-4 mr-1" />
-                              Clear
+                              Remove
                             </button>
                           )}
                         </div>
@@ -1634,10 +1669,15 @@ const Balance = () => {
                                   <p className="font-semibold text-gray-900">
                                     {formatCurrency(payment.amount)}
                                   </p>
-                                  <div className="flex items-center gap-2 mt-0.5">
+                                  <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                                     <span className="text-xs text-gray-500 capitalize">
                                       {payment.payment_method}
                                     </span>
+                                    {payment.payment_type === 'pt' && (
+                                      <span className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">
+                                        PT
+                                      </span>
+                                    )}
                                     {payment.status && (
                                       <span className={`text-xs px-1.5 py-0.5 rounded ${
                                         payment.status === 'completed' || payment.status === 'paid' ? 'bg-green-100 text-green-700' :
@@ -1650,14 +1690,31 @@ const Balance = () => {
                                   </div>
                                 </div>
                               </div>
-                              <div className="text-right">
-                                <p className="text-xs text-gray-500">
-                                  {formatDateTime(payment.payment_date)}
-                                </p>
-                                {payment.notes && (
-                                  <p className="text-xs text-gray-400 max-w-[180px] truncate mt-0.5">
-                                    {payment.notes}
+                              <div className="flex items-center gap-3">
+                                <div className="text-right">
+                                  <p className="text-xs text-gray-500">
+                                    {formatDateTime(payment.payment_date)}
                                   </p>
+                                  {payment.notes && (
+                                    <p className="text-xs text-gray-400 max-w-[160px] truncate mt-0.5">
+                                      {payment.notes}
+                                    </p>
+                                  )}
+                                </div>
+                                {typeof payment.id === 'number' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeletePaymentEntry(payment)}
+                                    disabled={deletingPaymentId === payment.id}
+                                    className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
+                                    title="Remove wrong payment entry"
+                                  >
+                                    {deletingPaymentId === payment.id ? (
+                                      <Loader2 className="h-4 w-4 animate-spin" />
+                                    ) : (
+                                      <Trash2 className="h-4 w-4" />
+                                    )}
+                                  </button>
                                 )}
                               </div>
                             </div>
@@ -1715,8 +1772,8 @@ const Balance = () => {
                   <AlertCircle className="h-5 w-5 text-red-600" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-gray-900">Clear Balance</h3>
-                  <p className="text-xs text-gray-500">This action cannot be undone</p>
+                  <h3 className="text-lg font-bold text-gray-900">Remove Wrong Balance</h3>
+                  <p className="text-xs text-gray-500">Removes pending balance without adding fake revenue</p>
                 </div>
               </div>
               <button
@@ -1752,17 +1809,48 @@ const Balance = () => {
                   </div>
                 )}
                 <div className="flex items-center justify-between text-sm font-semibold border-t border-red-200 pt-2 mt-2">
-                  <span className="text-gray-700">Total Balance to Clear:</span>
-                  <span className="font-bold text-red-600">{formatCurrency(getTotalBalance(memberToClear))}</span>
+                  <span className="text-gray-700">Total Balance to Remove:</span>
+                  <span className="font-bold text-red-600">
+                    {formatCurrency(
+                      (clearBalanceType === 'all' || clearBalanceType === 'membership' ? (memberToClear.balance_due || 0) : 0) +
+                      (clearBalanceType === 'all' || clearBalanceType === 'pt' ? (memberToClear.pt_balance || 0) : 0)
+                    )}
+                  </span>
                 </div>
               </div>
+
+              {(memberToClear.balance_due || 0) > 0 && memberToClear.has_pt_balance && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Which balance entry is wrong?
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: 'all', label: 'Both' },
+                      { id: 'membership', label: 'Membership' },
+                      { id: 'pt', label: 'PT Only' }
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setClearBalanceType(opt.id)}
+                        className={`py-2 px-3 rounded-lg text-xs font-medium border transition-colors ${
+                          clearBalanceType === opt.id
+                            ? 'bg-red-600 text-white border-red-600'
+                            : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="bg-yellow-50 rounded-xl p-4 border border-yellow-200">
                 <p className="text-sm text-yellow-800 flex items-start gap-2">
                   <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
-                  <span>This will clear all balances for this member including 
-                    {memberToClear.has_pt_balance ? ' membership and PT balances' : ' membership balance'}.
-                    The balance will be set to ₹0.</span>
+                  <span>This will remove the selected balance entry and set it to ₹0 without creating a fake payment or inflating revenue, and will automatically re-sync biometric door access.</span>
                 </p>
               </div>
 
@@ -1802,7 +1890,7 @@ const Balance = () => {
                 ) : (
                   <Trash2 className="h-4 w-4" />
                 )}
-                {clearingBalance ? 'Clearing...' : 'Clear All Balances'}
+                {clearingBalance ? 'Removing...' : 'Remove Balance Entry'}
               </button>
             </div>
           </div>
