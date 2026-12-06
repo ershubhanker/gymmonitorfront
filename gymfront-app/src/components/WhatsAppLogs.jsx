@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../services/api';
+import { formatDateTime } from '../utils/dateUtils';
 
 const WhatsAppLogs = () => {
   const [logs, setLogs] = useState([]);
@@ -75,15 +76,7 @@ const WhatsAppLogs = () => {
   };
 
   const formatDate = (dateString) => {
-    if (!dateString) return '—';
-    const date = new Date(dateString);
-    return date.toLocaleString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
+    return formatDateTime(dateString);
   };
 
   const formatCurrency = (amount) => {

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import toast from 'react-hot-toast';
+import { formatDateTime } from '../utils/dateUtils';
 
 // Status badge color - shared between the table and the detail modal.
 // 'sent' only means WhatsApp accepted the message; 'delivered' and 'read'
@@ -131,7 +132,7 @@ const MessageDetailModal = ({ log, isOpen, onClose }) => {
                 <Calendar className="h-4 w-4 text-gray-400" />
                 <span className="text-sm text-gray-600">Sent Date:</span>
                 <span className="text-sm font-medium text-gray-900">
-                  {log.sent_at ? new Date(log.sent_at).toLocaleString('en-IN', {
+                  {log.sent_at ? formatDateTime(log.sent_at, {
                     day: '2-digit',
                     month: 'short',
                     year: 'numeric',
@@ -254,10 +255,11 @@ const WhatsAppLogs = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [lastRefresh, setLastRefresh] = useState(null);
   
-  // Filter states
+  // Filter states (default to current IST date)
+  const getTodayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const [filters, setFilters] = useState({
-    startDate: new Date().toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0],
+    startDate: getTodayIst(),
+    endDate: getTodayIst(),
     status: 'all',
     search: ''
   });
@@ -437,7 +439,7 @@ const WhatsAppLogs = () => {
               </span>
               {lastRefresh && (
                 <span className="text-xs text-gray-400">
-                  · Updated {lastRefresh.toLocaleTimeString('en-IN')}
+                  · Updated {lastRefresh.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
                 </span>
               )}
             </p>
@@ -614,7 +616,7 @@ const WhatsAppLogs = () => {
                             )}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-500">
-                            {new Date(log.sent_at).toLocaleString('en-IN', {
+                            {formatDateTime(log.sent_at, {
                               day: '2-digit',
                               month: 'short',
                               year: 'numeric',

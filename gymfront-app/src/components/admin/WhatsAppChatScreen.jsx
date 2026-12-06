@@ -13,33 +13,48 @@ import api, {
   markWhatsAppChatRead
 } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { parseUtcDate } from '../../utils/dateUtils';
 
-// Format relative date / time
+// Format relative date / time in IST
 const formatMessageTime = (isoString) => {
   if (!isoString) return '';
-  const d = new Date(isoString);
+  const d = parseUtcDate(isoString);
+  if (!d || isNaN(d.getTime())) return '';
   const now = new Date();
-  const isToday = d.toDateString() === now.toDateString();
-  
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const isYesterday = d.toDateString() === yesterday.toDateString();
+  const dKey = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const todayKey = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
-  const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  if (isToday) return timeStr;
-  if (isYesterday) return `Yesterday ${timeStr}`;
-  return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${timeStr}`;
+  const yesterday = new Date(now.getTime() - 86400000);
+  const yesterdayKey = yesterday.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+  const timeStr = d.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+  if (dKey === todayKey) return timeStr;
+  if (dKey === yesterdayKey) return `Yesterday ${timeStr}`;
+  return `${d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })} ${timeStr}`;
 };
 
 const formatChatDateHeader = (isoString) => {
   if (!isoString) return '';
-  const d = new Date(isoString);
+  const d = parseUtcDate(isoString);
+  if (!d || isNaN(d.getTime())) return '';
   const now = new Date();
-  if (d.toDateString() === now.toDateString()) return 'Today';
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const dKey = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const todayKey = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  if (dKey === todayKey) return 'Today';
+  const yesterday = new Date(now.getTime() - 86400000);
+  if (dKey === yesterday.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) return 'Yesterday';
+  return d.toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 };
 
 const WhatsAppChatScreen = ({ onSelectMember, onNavigateToConnect }) => {

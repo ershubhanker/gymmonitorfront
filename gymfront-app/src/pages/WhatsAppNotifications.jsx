@@ -11,6 +11,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import toast from 'react-hot-toast';
+import { formatDateTime } from '../utils/dateUtils';
 import ExcelWhatsAppBulkImport from '../components/ExcelWhatsAppBulkImport';
 
 const WhatsAppNotifications = () => {
@@ -714,7 +715,7 @@ const WhatsAppNotifications = () => {
               <p className="text-sm text-gray-500">
                 Recent WhatsApp notification history
                 {lastLogRefresh && (
-                  <> · Updated {lastLogRefresh.toLocaleTimeString('en-IN')}</>
+                  <> · Updated {lastLogRefresh.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}</>
                 )}
               </p>
             </div>
@@ -791,7 +792,7 @@ const WhatsAppNotifications = () => {
                         )}
                       </td>
                       <td className="px-4 py-3 text-gray-600 text-sm">
-                        {new Date(log.sent_at).toLocaleString('en-IN')}
+                        {formatDateTime(log.sent_at)}
                       </td>
                       <td className="px-4 py-3">
                         <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full">
