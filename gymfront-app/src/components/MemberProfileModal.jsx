@@ -2248,6 +2248,42 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   const totalPlanAmount = calculateCurrentPlanAmount();
   const balanceDue = calculateCurrentBalanceDue();
 
+  const activePtSessions = (ptSessions || []).filter((session) => {
+    const st = getPtStatus(session).status;
+    return st !== 'cancelled' && st !== 'expired' && st !== 'completed';
+  });
+  const activeAddons = (memberAddons || []).filter((addon) => addon.status !== 'cancelled');
+
+  const membershipPlanPrice = parseFloat(currentMembership?.plan?.price) || 0;
+  const membershipDiscount = parseFloat(currentMembership?.discount_applied) || 0;
+  const membershipFinalPrice = Math.max(0, membershipPlanPrice - membershipDiscount);
+  const membershipPaid = parseFloat(currentMembership?.amount_paid) || 0;
+  const membershipBalanceDue = currentMembership
+    ? Math.max(0, membershipFinalPrice - membershipPaid)
+    : 0;
+
+  const membershipRemainingDays = (() => {
+    if (!currentMembership?.end_date) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const end = new Date(currentMembership.end_date);
+    if (isNaN(end.getTime())) return null;
+    end.setHours(0, 0, 0, 0);
+    return Math.ceil((end - today) / (1000 * 60 * 60 * 24));
+  })();
+
+  const ptPlanTotal = activePtSessions.reduce((sum, s) => sum + (parseFloat(s.total_amount) || 0), 0);
+  const ptPaidTotal = activePtSessions.reduce((sum, s) => sum + (parseFloat(s.amount_paid) || 0), 0);
+  const ptBalanceTotal = activePtSessions.reduce((sum, s) => sum + (parseFloat(s.balance_due) || 0), 0);
+
+  const addonPlanTotal = activeAddons.reduce((sum, a) => sum + (parseFloat(a.price) || 0), 0);
+  const addonPaidTotal = activeAddons.reduce((sum, a) => sum + (parseFloat(a.amount_paid) || 0), 0);
+  const addonBalanceTotal = activeAddons.reduce((sum, a) => sum + (parseFloat(a.balance_due) || 0), 0);
+
+  const hasPtServices = activePtSessions.length > 0;
+  const hasAddonServices = activeAddons.length > 0;
+  const hasMultipleServices = hasPtServices || hasAddonServices;
+
   const profileImageUrl = getImageUrl(member.profile_image, member.full_name);
   const thumbnailImageUrl = getThumbnailUrl(member.profile_image, member.full_name);
 
@@ -2388,44 +2424,319 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
           </div>
         )}
 
-        <div className="p-4 space-y-4">
-          {/* Financial Summary Cards - Smaller */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-3 border border-green-100">
-              <p className="text-[10px] text-green-600 font-medium">Total Paid</p>
-              <p className="text-lg font-bold text-green-700">{formatCurrency(totalPaid)}</p>
-              <p className="text-[9px] text-green-500/70">Current membership + Addons + PT</p>
+        <div className="p-4 space-y-3">
+          {/* Financial Summary Cards - Compact with separate service breakdown */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+            <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-2.5 border border-green-100">
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[10px] text-green-700 font-medium">Total Paid</p>
+                {hasMultipleServices && (
+                  <span className="text-[10px] font-bold text-green-800 bg-green-100/80 px-1.5 py-0.5 rounded">
+                    {formatCurrency(totalPaid)}
+                  </span>
+                )}
+              </div>
+              {hasMultipleServices ? (
+                <div className="mt-1 space-y-0.5 text-[10px]">
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Membership:</span>
+                    <span className="font-semibold text-green-700">{formatCurrency(membershipPaid)}</span>
+                  </div>
+                  {hasPtServices && (
+                    <div className="flex justify-between">
+                      <span className="text-purple-700">PT:</span>
+                      <span className="font-semibold text-emerald-700">{formatCurrency(ptPaidTotal)}</span>
+                    </div>
+                  )}
+                  {hasAddonServices && (
+                    <div className="flex justify-between">
+                      <span className="text-indigo-700">Add-Ons:</span>
+                      <span className="font-semibold text-emerald-700">{formatCurrency(addonPaidTotal)}</span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <p className="text-base font-bold text-green-700 mt-0.5">{formatCurrency(membershipPaid)}</p>
+                  <p className="text-[9px] text-green-600/80">Membership plan paid</p>
+                </>
+              )}
             </div>
-            <div className="bg-gradient-to-r from-orange-50 to-amber-50 rounded-lg p-3 border border-orange-100">
-              <p className="text-[10px] text-orange-600 font-medium">Plan Amount</p>
-              <p className="text-lg font-bold text-orange-700">{formatCurrency(totalPlanAmount)}</p>
-              <p className="text-[9px] text-orange-500/70">Current membership + Addons + PT</p>
+
+            <div className="bg-gradient-to-r from-orange-50 to-amber-50 rounded-lg p-2.5 border border-orange-100">
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[10px] text-orange-700 font-medium">
+                  {hasMultipleServices ? 'Package & PT Cost' : 'Plan Amount'}
+                </p>
+                {hasMultipleServices && (
+                  <span className="text-[10px] font-bold text-orange-800 bg-orange-100/80 px-1.5 py-0.5 rounded">
+                    {formatCurrency(totalPlanAmount)}
+                  </span>
+                )}
+              </div>
+              {hasMultipleServices ? (
+                <div className="mt-1 space-y-0.5 text-[10px]">
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Membership:</span>
+                    <span className="font-semibold text-orange-700">{formatCurrency(membershipPlanPrice)}</span>
+                  </div>
+                  {hasPtServices && (
+                    <div className="flex justify-between">
+                      <span className="text-purple-700">PT:</span>
+                      <span className="font-semibold text-purple-700">{formatCurrency(ptPlanTotal)}</span>
+                    </div>
+                  )}
+                  {hasAddonServices && (
+                    <div className="flex justify-between">
+                      <span className="text-indigo-700">Add-Ons:</span>
+                      <span className="font-semibold text-indigo-700">{formatCurrency(addonPlanTotal)}</span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <p className="text-base font-bold text-orange-700 mt-0.5">{formatCurrency(membershipPlanPrice)}</p>
+                  <p className="text-[9px] text-orange-600/80 truncate">
+                    {currentMembership?.plan?.name || 'Membership plan'}
+                  </p>
+                </>
+              )}
             </div>
-            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-3 border border-blue-100">
-              <p className="text-[10px] text-blue-600 font-medium">Balance Due</p>
-              <p className="text-lg font-bold text-blue-700">{formatCurrency(balanceDue)}</p>
-              <p className="text-[9px] text-blue-500/70">Current membership + Addons + PT</p>
+
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-2.5 border border-blue-100">
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[10px] text-blue-700 font-medium">Balance Due</p>
+                {hasMultipleServices && (
+                  <span className="text-[10px] font-bold text-blue-800 bg-blue-100/80 px-1.5 py-0.5 rounded">
+                    {formatCurrency(balanceDue)}
+                  </span>
+                )}
+              </div>
+              {hasMultipleServices ? (
+                <div className="mt-1 space-y-0.5 text-[10px]">
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Membership:</span>
+                    <span className={`font-semibold ${membershipBalanceDue > 0 ? 'text-orange-600' : 'text-blue-700'}`}>
+                      {formatCurrency(membershipBalanceDue)}
+                    </span>
+                  </div>
+                  {hasPtServices && (
+                    <div className="flex justify-between">
+                      <span className="text-purple-700">PT:</span>
+                      <span className={`font-semibold ${ptBalanceTotal > 0 ? 'text-orange-600' : 'text-blue-700'}`}>
+                        {formatCurrency(ptBalanceTotal)}
+                      </span>
+                    </div>
+                  )}
+                  {hasAddonServices && (
+                    <div className="flex justify-between">
+                      <span className="text-indigo-700">Add-Ons:</span>
+                      <span className={`font-semibold ${addonBalanceTotal > 0 ? 'text-orange-600' : 'text-blue-700'}`}>
+                        {formatCurrency(addonBalanceTotal)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <p className="text-base font-bold text-blue-700 mt-0.5">{formatCurrency(membershipBalanceDue)}</p>
+                  <p className="text-[9px] text-blue-600/80">
+                    {membershipBalanceDue > 0 ? 'Pending membership due' : 'No pending dues'}
+                  </p>
+                </>
+              )}
             </div>
-            <div className={`rounded-lg p-3 border ${hasActiveFreeze ? 'bg-blue-50 border-blue-200' : 'bg-gray-50 border-gray-200'}`}>
+
+            <div className={`rounded-lg p-2.5 border ${hasActiveFreeze ? 'bg-blue-50 border-blue-200' : 'bg-gray-50 border-gray-200'}`}>
               <p className="text-[10px] text-gray-600 font-medium">Freeze Status</p>
               {hasActiveFreeze ? (
                 <>
-                  <p className="text-sm font-bold text-blue-700 flex items-center gap-1">
-                    <Snowflake className="h-3.5 w-3.5" />
+                  <p className="text-xs font-bold text-blue-700 flex items-center gap-1 mt-0.5">
+                    <Snowflake className="h-3 w-3" />
                     Active
                   </p>
-                  <p className="text-[10px] text-blue-500">
+                  <p className="text-[9px] text-blue-500 mt-0.5">
                     {formatDate(activeFreeze.start_date)} - {formatDate(activeFreeze.end_date)}
                   </p>
                 </>
               ) : (
                 <>
-                  <p className="text-sm font-bold text-gray-500">Not Frozen</p>
-                  <p className="text-[10px] text-gray-400">No active freeze</p>
+                  <p className="text-xs font-bold text-gray-600 mt-0.5">Not Frozen</p>
+                  <p className="text-[9px] text-gray-400 mt-0.5">No active freeze</p>
                 </>
               )}
             </div>
           </div>
+
+          {/* Separate Active Services Schedule & Cost Overview */}
+          {(currentMembership || hasPtServices || hasAddonServices) && (
+            <div className={`grid gap-2.5 ${hasMultipleServices ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
+              {currentMembership && (
+                <div className="bg-slate-50/90 rounded-lg px-3 py-2 border border-slate-200 flex flex-col justify-between">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Award className="h-3.5 w-3.5 text-blue-600 flex-shrink-0" />
+                      <span className="text-[11px] font-semibold text-gray-900 truncate">
+                        Membership: {currentMembership.plan?.name || 'N/A'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {getStatusBadge(currentMembership.status)}
+                      {membershipRemainingDays !== null && membershipRemainingDays > 0 && currentMembership.status === 'active' && (
+                        <span className="text-[10px] font-medium text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
+                          {membershipRemainingDays}d left
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-gray-600">
+                    <div className="flex items-center gap-2">
+                      <span>
+                        Start: <strong className="text-gray-900">{formatDate(currentMembership.start_date)}</strong>
+                      </span>
+                      <span className="text-gray-300">•</span>
+                      <span>
+                        End: <strong className="text-gray-900">{formatDate(currentMembership.end_date)}</strong>
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span>
+                        Cost: <strong className="text-orange-700">{formatCurrency(membershipPlanPrice)}</strong>
+                      </span>
+                      {membershipDiscount > 0 && (
+                        <span className="text-purple-700">
+                          (Net: <strong>{formatCurrency(membershipFinalPrice)}</strong>)
+                        </span>
+                      )}
+                      <span className="text-gray-300">|</span>
+                      <span>
+                        Paid: <strong className="text-green-700">{formatCurrency(membershipPaid)}</strong>
+                      </span>
+                      {membershipBalanceDue > 0 && (
+                        <>
+                          <span className="text-gray-300">|</span>
+                          <span>
+                            Due: <strong className="text-red-600">{formatCurrency(membershipBalanceDue)}</strong>
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activePtSessions.map((session) => {
+                const ptRemainingDays = getPtRemainingDays(session);
+                const ptCost = parseFloat(session.total_amount) || 0;
+                const ptDisc = parseFloat(session.discount_applied) || 0;
+                const ptNet = Math.max(0, ptCost - ptDisc);
+                const ptSessionPaid = parseFloat(session.amount_paid) || 0;
+                const ptSessionBal = parseFloat(session.balance_due) || 0;
+
+                return (
+                  <div
+                    key={session.id}
+                    className="bg-purple-50/70 rounded-lg px-3 py-2 border border-purple-200 flex flex-col justify-between"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Dumbbell className="h-3.5 w-3.5 text-purple-600 flex-shrink-0" />
+                        <span className="text-[11px] font-semibold text-gray-900 truncate">
+                          Personal Training ({session.trainer_name || 'Trainer'})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        <PtStatusBadge session={session} />
+                        {ptRemainingDays !== null && ptRemainingDays > 0 && (
+                          <span className="text-[10px] font-medium text-purple-700 bg-purple-100/70 px-1.5 py-0.5 rounded border border-purple-200">
+                            {ptRemainingDays}d left
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-gray-600">
+                      <div className="flex items-center gap-2">
+                        <span>
+                          Start: <strong className="text-gray-900">{formatDate(session.start_date)}</strong>
+                        </span>
+                        <span className="text-purple-200">•</span>
+                        <span>
+                          End: <strong className="text-gray-900">{formatDate(session.end_date)}</strong>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span>
+                          PT Cost: <strong className="text-purple-700">{formatCurrency(ptCost)}</strong>
+                        </span>
+                        {ptDisc > 0 && (
+                          <span className="text-rose-600">
+                            (Net: <strong>{formatCurrency(ptNet)}</strong>)
+                          </span>
+                        )}
+                        <span className="text-purple-200">|</span>
+                        <span>
+                          Paid: <strong className="text-green-700">{formatCurrency(ptSessionPaid)}</strong>
+                        </span>
+                        {ptSessionBal > 0 && (
+                          <>
+                            <span className="text-purple-200">|</span>
+                            <span>
+                              Due: <strong className="text-red-600">{formatCurrency(ptSessionBal)}</strong>
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {activeAddons.map((addon) => (
+                <div
+                  key={addon.id}
+                  className="bg-indigo-50/60 rounded-lg px-3 py-2 border border-indigo-200 flex flex-col justify-between"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Tag className="h-3.5 w-3.5 text-indigo-600 flex-shrink-0" />
+                      <span className="text-[11px] font-semibold text-gray-900 truncate">
+                        Add-On: {addon.addon_name}
+                      </span>
+                    </div>
+                    {getAddonStatusBadge(addon.status)}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-gray-600">
+                    <div className="flex items-center gap-2">
+                      <span>
+                        Start: <strong className="text-gray-900">{formatDate(addon.start_date)}</strong>
+                      </span>
+                      <span className="text-indigo-200">•</span>
+                      <span>
+                        End: <strong className="text-gray-900">{addon.end_date ? formatDate(addon.end_date) : '—'}</strong>
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span>
+                        Cost: <strong className="text-indigo-700">{formatCurrency(addon.price || 0)}</strong>
+                      </span>
+                      <span className="text-indigo-200">|</span>
+                      <span>
+                        Paid: <strong className="text-green-700">{formatCurrency(addon.amount_paid || 0)}</strong>
+                      </span>
+                      {(parseFloat(addon.balance_due) || 0) > 0 && (
+                        <>
+                          <span className="text-indigo-200">|</span>
+                          <span>
+                            Due: <strong className="text-red-600">{formatCurrency(addon.balance_due)}</strong>
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Discount Banner - Smaller */}
           {paymentSummary?.hasDiscount && paymentSummary && (
@@ -3475,6 +3786,11 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                   <div className="flex justify-between">
                     <span className="text-gray-500">Payment:</span>
                     {getPaymentStatusBadge(currentMembership.payment_status)}
+                  </div>
+                  
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Plan Cost:</span>
+                    <span className="font-medium text-gray-900">{formatCurrency(currentMembership.plan?.price || 0)}</span>
                   </div>
                   
                   {paymentSummary && paymentSummary.discountApplied > 0 && (
