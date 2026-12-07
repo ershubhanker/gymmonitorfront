@@ -107,7 +107,7 @@ const PlanFilter = ({
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 mt-1 w-64 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
+        <div className="absolute left-0 mt-1 w-64 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
           <button
             onClick={() => {
               onSelectPlan(null);
@@ -2579,13 +2579,13 @@ const Members = ({ initialMemberId, onMemberSelect }) => {
 
       {/* Actions Bar */}
       <div className="bg-white rounded-xl shadow-sm p-3 sm:p-4 mb-4 sm:mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
-          <div className="flex-1 flex items-center space-x-2">
-            <div className="relative flex-1 max-w-xs sm:max-w-md">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="flex-1 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 min-w-0">
+            <div className="relative w-full sm:flex-1 sm:min-w-[240px] lg:max-w-md">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               <input
                 type="text"
-                placeholder={showSingleMember ? "Search disabled - viewing single member" : "Search members..."}
+                placeholder={showSingleMember ? "Search disabled - viewing single member" : "Search members by name, phone, ID..."}
                 value={searchTerm}
                 onChange={(e) => {
                   if (!showSingleMember) {
@@ -2596,144 +2596,161 @@ const Members = ({ initialMemberId, onMemberSelect }) => {
                   }
                 }}
                 disabled={showSingleMember}
-                className={`pl-10 pr-4 py-2 w-full border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-sm ${
+                className={`pl-10 ${searchTerm && !showSingleMember ? 'pr-9' : 'pr-4'} py-2 w-full border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-sm ${
                   showSingleMember ? 'bg-gray-100 cursor-not-allowed' : ''
                 }`}
               />
-            </div>
-            
-            {/* Plan Filter Dropdown */}
-            <PlanFilter
-              plans={planStats}
-              selectedPlanId={selectedPlanId}
-              onSelectPlan={handlePlanSelect}
-              loading={loadingPlanStats}
-              totalActiveMembers={totalActiveMembers}
-            />
-            
-            {/* Dedicated Expiring Members Filter Button */}
-            <button
-              onClick={() => setShowExpiryBar(prev => !prev)}
-              disabled={showSingleMember}
-              className={`px-2.5 sm:px-3 py-1.5 sm:py-2 border rounded-lg flex items-center gap-1.5 text-xs sm:text-sm font-semibold transition-colors flex-shrink-0 ${
-                (filters.expiry_from || filters.expiry_to)
-                  ? 'bg-amber-100 text-amber-900 border-amber-400 shadow-sm'
-                  : showExpiryBar
-                    ? 'bg-amber-50 text-amber-800 border-amber-300'
-                    : 'border-gray-300 text-gray-700 hover:bg-gray-50'
-              } ${showSingleMember ? 'opacity-50 cursor-not-allowed' : ''}`}
-              title="Show members whose membership is going to expire by date"
-            >
-              <Calendar className="h-4 w-4 text-amber-600 flex-shrink-0" />
-              <span className="hidden xs:inline">Expiring Members</span>
-              <span className="xs:hidden">Expiry</span>
-              {(filters.expiry_from || filters.expiry_to) && (
-                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+              {searchTerm && !showSingleMember && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setCurrentPage(1);
+                    clearCachePattern(CACHE_KEYS.MEMBERS_LIST);
+                    clearCachePattern(CACHE_KEYS.MEMBERS_BY_PLAN);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
+                  aria-label="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               )}
-            </button>
+            </div>
 
-            <button
-              onClick={() => setShowFilters(!showFilters)}
-              disabled={showSingleMember}
-              className={`p-2 border rounded-lg flex-shrink-0 ${showFilters ? 'bg-blue-50 border-blue-300' : 'border-gray-300'} ${
-                showSingleMember ? 'opacity-50 cursor-not-allowed' : ''
-              }`}
-            >
-              <Filter className="h-4 w-4 sm:h-5 sm:w-5 text-gray-600" />
-            </button>
-            <button
-              onClick={() => {
-                if (showSingleMember) {
-                  handleBackToAllMembers();
-                } else {
-                  clearCachePattern(CACHE_KEYS.MEMBERS_LIST);
-                  clearCachePattern(CACHE_KEYS.MEMBERS_BY_PLAN);
-                  fetchMembers(true);
-                  fetchPlanStats();
-                }
-              }}
-              className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50 flex-shrink-0"
-              title={showSingleMember ? "Back to all members" : "Refresh Members"}
-            >
-              {showSingleMember ? <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" /> : <RefreshCw className="h-4 w-4 sm:h-5 sm:w-5 text-gray-600" />}
-            </button>
-            {(filters.status !== 'all' || filters.expiry_from || filters.expiry_to || showNewThisMonthOnly || searchTerm || selectedPlanId) && !showSingleMember && (
+            <div className="flex items-center flex-wrap gap-2">
+              {/* Plan Filter Dropdown */}
+              <PlanFilter
+                plans={planStats}
+                selectedPlanId={selectedPlanId}
+                onSelectPlan={handlePlanSelect}
+                loading={loadingPlanStats}
+                totalActiveMembers={totalActiveMembers}
+              />
+
+              {/* Dedicated Expiring Members Filter Button */}
+              <button
+                onClick={() => setShowExpiryBar(prev => !prev)}
+                disabled={showSingleMember}
+                className={`px-2.5 sm:px-3 py-2 border rounded-lg flex items-center gap-1.5 text-xs sm:text-sm font-semibold transition-colors flex-shrink-0 ${
+                  (filters.expiry_from || filters.expiry_to)
+                    ? 'bg-amber-100 text-amber-900 border-amber-400 shadow-sm'
+                    : showExpiryBar
+                      ? 'bg-amber-50 text-amber-800 border-amber-300'
+                      : 'border-gray-300 text-gray-700 hover:bg-gray-50'
+                } ${showSingleMember ? 'opacity-50 cursor-not-allowed' : ''}`}
+                title="Show members whose membership is going to expire by date"
+              >
+                <Calendar className="h-4 w-4 text-amber-600 flex-shrink-0" />
+                <span className="hidden sm:inline">Expiring Members</span>
+                <span className="sm:hidden">Expiry</span>
+                {(filters.expiry_from || filters.expiry_to) && (
+                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                )}
+              </button>
+
+              <button
+                onClick={() => setShowFilters(!showFilters)}
+                disabled={showSingleMember}
+                className={`p-2 border rounded-lg flex-shrink-0 ${showFilters ? 'bg-blue-50 border-blue-300' : 'border-gray-300'} ${
+                  showSingleMember ? 'opacity-50 cursor-not-allowed' : ''
+                }`}
+                title="Toggle filters"
+              >
+                <Filter className="h-4 w-4 sm:h-5 sm:w-5 text-gray-600" />
+              </button>
               <button
                 onClick={() => {
-                  setFilters({ status: 'all', plan: 'all', gender: 'all', expiry_from: '', expiry_to: '' });
-                  setShowNewThisMonthOnly(false);
-                  setShowExpiryBar(false);
-                  setSearchTerm('');
-                  setCurrentPage(1);
-                  setSelectedPlanId(null);
-                  clearCachePattern(CACHE_KEYS.MEMBERS_LIST);
-                  clearCachePattern(CACHE_KEYS.MEMBERS_BY_PLAN);
-                  fetchMembers(true);
+                  if (showSingleMember) {
+                    handleBackToAllMembers();
+                  } else {
+                    clearCachePattern(CACHE_KEYS.MEMBERS_LIST);
+                    clearCachePattern(CACHE_KEYS.MEMBERS_BY_PLAN);
+                    fetchMembers(true);
+                    fetchPlanStats();
+                  }
                 }}
-                className="px-2 py-1.5 sm:px-3 sm:py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 text-xs sm:text-sm flex items-center gap-1 flex-shrink-0"
+                className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50 flex-shrink-0"
+                title={showSingleMember ? "Back to all members" : "Refresh Members"}
               >
-                <X className="h-3 w-3" />
-                Clear
+                {showSingleMember ? <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" /> : <RefreshCw className="h-4 w-4 sm:h-5 sm:w-5 text-gray-600" />}
               </button>
-            )}
+              {(filters.status !== 'all' || filters.expiry_from || filters.expiry_to || showNewThisMonthOnly || searchTerm || selectedPlanId) && !showSingleMember && (
+                <button
+                  onClick={() => {
+                    setFilters({ status: 'all', plan: 'all', gender: 'all', expiry_from: '', expiry_to: '' });
+                    setShowNewThisMonthOnly(false);
+                    setShowExpiryBar(false);
+                    setSearchTerm('');
+                    setCurrentPage(1);
+                    setSelectedPlanId(null);
+                    clearCachePattern(CACHE_KEYS.MEMBERS_LIST);
+                    clearCachePattern(CACHE_KEYS.MEMBERS_BY_PLAN);
+                    fetchMembers(true);
+                  }}
+                  className="px-2.5 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 text-xs sm:text-sm flex items-center gap-1 flex-shrink-0"
+                >
+                  <X className="h-3 w-3" />
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center space-x-2 flex-wrap gap-1.5 sm:gap-2">
+          <div className="flex items-center flex-wrap gap-2 lg:justify-end flex-shrink-0">
             {selectedMembers.length > 0 && !showSingleMember && (
               <>
                 <button 
                   onClick={handleBulkInvoice}
                   disabled={downloadingBulk}
-                  className="px-2 sm:px-4 py-1.5 sm:py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center gap-1 sm:gap-2 text-xs sm:text-sm"
+                  className="px-2.5 sm:px-4 py-1.5 sm:py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center gap-1.5 text-xs sm:text-sm"
                 >
                   {downloadingBulk ? (
-                    <Loader2 className="h-3 w-3 sm:h-4 sm:w-4 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 animate-spin" />
                   ) : (
-                    <FileText className="h-3 w-3 sm:h-4 sm:w-4" />
+                    <FileText className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   )}
-                  <span className="hidden xs:inline">Invoices</span>
+                  <span className="hidden sm:inline">Invoices</span>
                   ({selectedMembers.length})
                 </button>
                 <button 
                   onClick={handleBulkDelete} 
-                  className="px-2 sm:px-4 py-1.5 sm:py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 flex items-center gap-1 sm:gap-2 text-xs sm:text-sm"
+                  className="px-2.5 sm:px-4 py-1.5 sm:py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 flex items-center gap-1.5 text-xs sm:text-sm"
                 >
-                  <Trash2 className="h-3 w-3 sm:h-4 sm:w-4" />
-                  <span className="hidden xs:inline">Delete</span>
+                  <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                  <span className="hidden sm:inline">Delete</span>
                   ({selectedMembers.length})
                 </button>
                 <button onClick={() => setSelectedMembers([])} className="p-1.5 sm:p-2 border border-gray-300 rounded-lg hover:bg-gray-50">
-                  <X className="h-3 w-3 sm:h-5 sm:w-5" />
+                  <X className="h-4 w-4 sm:h-5 sm:w-5" />
                 </button>
               </>
             )}
             <button 
               onClick={handleExport} 
               disabled={exporting}
-              className="px-2 sm:px-4 py-1.5 sm:py-2 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center text-xs sm:text-sm disabled:opacity-50"
+              className="px-2.5 sm:px-4 py-1.5 sm:py-2 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center gap-1.5 text-xs sm:text-sm disabled:opacity-50"
             >
               {exporting ? (
-                <Loader2 className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 animate-spin" />
               ) : (
-                <Download className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
+                <Download className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               )}
-              <span className="hidden xs:inline">Export All</span>
-              {exporting && 'Exporting...'}
+              <span>{exporting ? 'Exporting...' : 'Export All'}</span>
             </button>
             <button
               onClick={() => setShowBulkImportModal(true)}
-              className="px-2 sm:px-4 py-1.5 sm:py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center text-xs sm:text-sm"
+              className="px-2.5 sm:px-4 py-1.5 sm:py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-1.5 text-xs sm:text-sm"
             >
-              <FileSpreadsheet className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
-              <span className="hidden xs:inline">Import</span>
+              <FileSpreadsheet className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <span>Import</span>
             </button>
             <button
               onClick={() => { setSelectedMember(null); setIsModalOpen(true); }}
-              className="px-2 sm:px-4 py-1.5 sm:py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center text-xs sm:text-sm"
+              className="px-2.5 sm:px-4 py-1.5 sm:py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-1.5 text-xs sm:text-sm"
             >
-              <UserPlus className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
-              <span className="hidden xs:inline">Add Member</span>
-              <span className="xs:hidden">Add</span>
+              <UserPlus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <span className="hidden sm:inline">Add Member</span>
+              <span className="sm:hidden">Add</span>
             </button>
           </div>
         </div>

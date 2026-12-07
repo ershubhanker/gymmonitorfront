@@ -167,10 +167,10 @@ const SearchBar = ({ onSelect, placeholder = "Search members, leads, staff..." }
     };
 
     return (
-        <div ref={containerRef} className="relative w-full max-w-2xl">
+        <div ref={containerRef} className="relative w-full">
             <div className="relative">
-                <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                    <Search className="h-5 w-5" />
+                <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
+                    <Search className="h-4 w-4 sm:h-5 sm:w-5" />
                 </div>
                 
                 <input
@@ -180,7 +180,7 @@ const SearchBar = ({ onSelect, placeholder = "Search members, leads, staff..." }
                     onChange={handleInputChange}
                     onFocus={() => query.trim().length >= 2 && results.length > 0 && setIsOpen(true)}
                     placeholder={placeholder}
-                    className="w-full pl-10 pr-12 py-3 bg-white border border-gray-200 rounded-2xl 
+                    className="w-full pl-9 sm:pl-10 pr-10 sm:pr-12 py-2 sm:py-2.5 bg-white border border-gray-200 rounded-xl sm:rounded-2xl text-sm sm:text-base 
                                focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
                                shadow-sm hover:shadow-md transition-shadow duration-200
                                text-gray-800 placeholder-gray-400"

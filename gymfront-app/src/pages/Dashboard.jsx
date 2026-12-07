@@ -2285,30 +2285,24 @@ const Dashboard = () => {
       `}>
         {/* Header */}
         <header className="bg-white shadow-sm sticky top-0 z-30">
-          <div className="flex flex-col md:flex-row items-center justify-between px-6 py-3 gap-3">
-            <div className="flex items-center gap-3 w-full md:w-auto">
-              <div className="md:hidden">
+          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between px-4 sm:px-6 py-2.5 sm:py-3 gap-2.5 sm:gap-3">
+            <div className="order-1 flex items-center gap-3 min-w-0 flex-1 lg:flex-initial">
+              <div className="md:hidden flex-shrink-0">
                 <div className="w-10" />
               </div>
-              <h1 className="text-xl font-bold text-gray-800">
+              <h1 className="text-lg sm:text-xl font-bold text-gray-800 truncate">
                 {navigation.find(n => n.id === activeTab)?.name || 'Dashboard'}
               </h1>
             </div>
             
-            <div className="flex-1 max-w-xl w-full hidden md:block">
+            <div className="order-3 lg:order-2 w-full lg:flex-1 lg:max-w-xl lg:min-w-[260px]">
               <SearchBar 
                 onSelect={handleSearchSelect}
                 placeholder="Search members, leads, staff..."
               />
             </div>
             
-            <div className="flex items-center gap-3 w-full md:w-auto justify-end">
-              <div className="md:hidden flex-1">
-                <SearchBar 
-                  onSelect={handleSearchSelect}
-                  placeholder="Search..."
-                />
-              </div>
+            <div className="order-2 lg:order-3 flex items-center gap-2 sm:gap-3 justify-end flex-shrink-0">
               
               {/* Minor Glowing Plan Expiry Beacon (shows when gym's plan ends in <= 3 days or expired) */}
               {(isExpiringSoon || isExpired) && (
