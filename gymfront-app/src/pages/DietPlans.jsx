@@ -138,8 +138,10 @@ const DietPlans = () => {
     forearms_left: '',
     forearms_right: '',
     body_fat_percentage: '',
+    belly_fat: '',
     muscle_mass: '',
     visceral_fat: '',
+    carbs: '',
     basal_metabolic_rate: '',
     notes: '',
     photos: []
@@ -486,8 +488,10 @@ const DietPlans = () => {
         forearms_left: measurementForm.forearms_left ? parseFloat(measurementForm.forearms_left) : null,
         forearms_right: measurementForm.forearms_right ? parseFloat(measurementForm.forearms_right) : null,
         body_fat_percentage: measurementForm.body_fat_percentage ? parseFloat(measurementForm.body_fat_percentage) : null,
+        belly_fat: measurementForm.belly_fat ? parseFloat(measurementForm.belly_fat) : null,
         muscle_mass: measurementForm.muscle_mass ? parseFloat(measurementForm.muscle_mass) : null,
         visceral_fat: measurementForm.visceral_fat ? parseFloat(measurementForm.visceral_fat) : null,
+        carbs: measurementForm.carbs ? parseFloat(measurementForm.carbs) : null,
         basal_metabolic_rate: measurementForm.basal_metabolic_rate ? parseInt(measurementForm.basal_metabolic_rate) : null,
         notes: measurementForm.notes || '',
         photos: measurementForm.photos || []
@@ -596,8 +600,10 @@ const DietPlans = () => {
       forearms_left: '',
       forearms_right: '',
       body_fat_percentage: '',
+      belly_fat: '',
       muscle_mass: '',
       visceral_fat: '',
+      carbs: '',
       basal_metabolic_rate: '',
       notes: '',
       photos: []
@@ -1063,10 +1069,30 @@ const DietPlans = () => {
                   <p className="font-bold text-blue-600">{latestMeasurement.body_fat_percentage}%</p>
                 </div>
               )}
+              {latestMeasurement.belly_fat != null && (
+                <div className="bg-white rounded-lg p-2 text-center">
+                  <p className="text-xs text-gray-500">Belly Fat</p>
+                  <p className="font-bold text-blue-600">{latestMeasurement.belly_fat}%</p>
+                </div>
+              )}
+              {latestMeasurement.carbs != null && (
+                <div className="bg-white rounded-lg p-2 text-center">
+                  <p className="text-xs text-gray-500">Carbs</p>
+                  <p className="font-bold text-blue-600">{latestMeasurement.carbs} g</p>
+                </div>
+              )}
               {latestMeasurement.chest && latestMeasurement.waist && (
                 <div className="bg-white rounded-lg p-2 text-center">
                   <p className="text-xs text-gray-500">Chest/Waist</p>
                   <p className="font-bold text-blue-600">{latestMeasurement.chest}/{latestMeasurement.waist}</p>
+                </div>
+              )}
+              {(latestMeasurement.thighs_left || latestMeasurement.thighs_right) && (
+                <div className="bg-white rounded-lg p-2 text-center">
+                  <p className="text-xs text-gray-500">Thighs L/R</p>
+                  <p className="font-bold text-blue-600">
+                    {latestMeasurement.thighs_left || '-'}/{latestMeasurement.thighs_right || '-'}
+                  </p>
                 </div>
               )}
             </div>
@@ -1084,7 +1110,10 @@ const DietPlans = () => {
                 <th className="text-left py-2 px-3 text-gray-500 font-medium">Chest</th>
                 <th className="text-left py-2 px-3 text-gray-500 font-medium">Waist</th>
                 <th className="text-left py-2 px-3 text-gray-500 font-medium">Hips</th>
+                <th className="text-left py-2 px-3 text-gray-500 font-medium">Thighs L/R</th>
                 <th className="text-left py-2 px-3 text-gray-500 font-medium">Body Fat</th>
+                <th className="text-left py-2 px-3 text-gray-500 font-medium">Belly Fat</th>
+                <th className="text-left py-2 px-3 text-gray-500 font-medium">Carbs</th>
                 <th className="text-left py-2 px-3 text-gray-500 font-medium">Actions</th>
               </tr>
             </thead>
@@ -1097,7 +1126,12 @@ const DietPlans = () => {
                   <td className="py-2 px-3">{m.chest || '-'}</td>
                   <td className="py-2 px-3">{m.waist || '-'}</td>
                   <td className="py-2 px-3">{m.hips || '-'}</td>
-                  <td className="py-2 px-3">{m.body_fat_percentage || '-'}%</td>
+                  <td className="py-2 px-3">
+                    {m.thighs_left || m.thighs_right ? `${m.thighs_left || '-'}/${m.thighs_right || '-'}` : '-'}
+                  </td>
+                  <td className="py-2 px-3">{m.body_fat_percentage ?? '-'}%</td>
+                  <td className="py-2 px-3">{m.belly_fat != null ? `${m.belly_fat}%` : '-'}</td>
+                  <td className="py-2 px-3">{m.carbs != null ? `${m.carbs} g` : '-'}</td>
                   <td className="py-2 px-3">
                     <button
                       onClick={() => {
@@ -2073,6 +2107,28 @@ const DietPlans = () => {
                 placeholder="e.g., 35"
               />
             </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Carbs (g)</label>
+              <input
+                type="number"
+                step="0.1"
+                value={measurementForm.carbs ?? ''}
+                onChange={(e) => setMeasurementForm({ ...measurementForm, carbs: e.target.value })}
+                className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="e.g., 200"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Belly Fat (%)</label>
+              <input
+                type="number"
+                step="0.1"
+                value={measurementForm.belly_fat ?? ''}
+                onChange={(e) => setMeasurementForm({ ...measurementForm, belly_fat: e.target.value })}
+                className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="e.g., 22.5"
+              />
+            </div>
           </div>
           
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
@@ -2129,6 +2185,28 @@ const DietPlans = () => {
                 onChange={(e) => setMeasurementForm({ ...measurementForm, biceps_right: e.target.value })}
                 className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                 placeholder="e.g., 35"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Thighs L (cm)</label>
+              <input
+                type="number"
+                step="0.5"
+                value={measurementForm.thighs_left ?? ''}
+                onChange={(e) => setMeasurementForm({ ...measurementForm, thighs_left: e.target.value })}
+                className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="e.g., 55"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Thighs R (cm)</label>
+              <input
+                type="number"
+                step="0.5"
+                value={measurementForm.thighs_right ?? ''}
+                onChange={(e) => setMeasurementForm({ ...measurementForm, thighs_right: e.target.value })}
+                className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                placeholder="e.g., 55"
               />
             </div>
             <div>

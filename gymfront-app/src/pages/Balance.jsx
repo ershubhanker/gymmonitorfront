@@ -33,6 +33,7 @@ import {
 import toast from 'react-hot-toast';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { parseUtcDate } from '../utils/dateUtils';
 import * as XLSX from 'xlsx';
 
 const Balance = () => {
@@ -115,8 +116,8 @@ const Balance = () => {
   const formatDate = (dateString) => {
     if (!dateString) return '';
     try {
-      const date = new Date(dateString);
-      if (isNaN(date.getTime())) return '';
+      const date = parseUtcDate(dateString);
+      if (!date || isNaN(date.getTime())) return '';
       return date.toLocaleDateString('en-IN', {
         timeZone: 'Asia/Kolkata',
         day: 'numeric',
@@ -132,13 +133,8 @@ const Balance = () => {
   const formatDateTime = (dateString) => {
     if (!dateString) return '';
     try {
-      // If it's already a Date object, use it directly
-      let date = dateString;
-      if (typeof dateString === 'string') {
-        date = new Date(dateString);
-      }
-      
-      if (isNaN(date.getTime())) return '';
+      const date = parseUtcDate(dateString);
+      if (!date || isNaN(date.getTime())) return '';
       
       // Format in IST
       return date.toLocaleString('en-IN', {

@@ -1906,9 +1906,9 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
         const [y, m, d] = dt.trim().split('-').map(Number);
         date = new Date(y, m - 1, d, 12, 0, 0);
       } else {
-        date = new Date(dt);
+        date = parseUtcDate(dt);
       }
-      if (isNaN(date.getTime())) return '—';
+      if (!date || isNaN(date.getTime())) return '—';
       return date.toLocaleDateString('en-IN', {
         timeZone: 'Asia/Kolkata',
         day: 'numeric',

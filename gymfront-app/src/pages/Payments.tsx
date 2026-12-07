@@ -41,6 +41,7 @@ import { parseUtcDate } from '../utils/dateUtils';
 import CustomDatePicker from '../components/CustomDatePicker';
 import AddPaymentModal from '../components/AddPaymentModal';
 import EditPaymentModal from '../components/EditPaymentModal';
+import MemberPaymentHistoryModal from '../components/MemberPaymentHistoryModal';
 
 // Helper to extract strictly local YYYY-MM-DD (Asia/Kolkata) from payment date
 const getPaymentLocalDateStr = (paymentDate: any): string => {
@@ -64,30 +65,25 @@ const getTodayDateStr = (): string => {
 
 // Helper to get yesterday's YYYY-MM-DD in Asia/Kolkata
 const getYesterdayDateStr = (): string => {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const [y, m, d] = getTodayDateStr().split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().split('T')[0];
 };
 
 // Helper to get start of current week (Monday) in Asia/Kolkata
 const getStartOfWeekStr = (): string => {
-  const d = new Date();
-  const day = d.getDay();
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-  const monday = new Date(d.setDate(diff));
-  return monday.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const [y, m, d] = getTodayDateStr().split('-').map(Number);
+  const istAnchor = new Date(Date.UTC(y, m - 1, d));
+  const day = istAnchor.getUTCDay();
+  const diff = d - day + (day === 0 ? -6 : 1);
+  return new Date(Date.UTC(y, m - 1, diff)).toISOString().split('T')[0];
 };
 
 // Helper to get last month start & end dates in Asia/Kolkata
 const getLastMonthRange = (): { start: string; end: string } => {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = d.getMonth();
-  const firstDay = new Date(year, month - 1, 1);
-  const lastDay = new Date(year, month, 0);
+  const [y, m] = getTodayDateStr().split('-').map(Number);
   return {
-    start: firstDay.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
-    end: lastDay.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+    start: new Date(Date.UTC(y, m - 2, 1)).toISOString().split('T')[0],
+    end: new Date(Date.UTC(y, m - 1, 0)).toISOString().split('T')[0],
   };
 };
 
@@ -168,6 +164,15 @@ const Payments = () => {
   // Edit-related state
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
+
+  // Member payment history modal state
+  const [selectedMemberForModal, setSelectedMemberForModal] = useState<{
+    member_id: number;
+    member_name?: string;
+    member_phone?: string;
+    member_email?: string;
+    member_plan?: string;
+  } | null>(null);
 
   const [summary, setSummary] = useState({
     totalRevenue: 0,
@@ -1083,7 +1088,7 @@ const Payments = () => {
               hour12: true
             });
           }
-        } catch (e) {}
+        } catch (e) { }
 
         const isRefund = payment.is_refund || Number(payment.amount) < 0;
         const directionStr = isRefund ? 'OUT (Refund)' : 'IN (Collection)';
@@ -1194,8 +1199,8 @@ const Payments = () => {
                   .finally(() => setUpdatingGst(false));
               }}
               className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border-2 transition-all ${gstRate === rate
-                  ? 'border-purple-500 bg-purple-50 text-purple-700'
-                  : 'border-gray-200 hover:border-purple-300 text-gray-700'
+                ? 'border-purple-500 bg-purple-50 text-purple-700'
+                : 'border-gray-200 hover:border-purple-300 text-gray-700'
                 }`}
             >
               <div className="text-left">
@@ -1626,8 +1631,8 @@ const Payments = () => {
             <button
               onClick={toggleSelectionMode}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all ${selectionMode
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-white/20 backdrop-blur-sm hover:bg-white/30'
+                ? 'bg-blue-600 text-white'
+                : 'bg-white/20 backdrop-blur-sm hover:bg-white/30'
                 }`}
             >
               {selectionMode ? (
@@ -1769,8 +1774,8 @@ const Payments = () => {
                 setEndDate(todayStr);
               }}
               className={`px-3 py-1.5 rounded-xl transition-all font-semibold text-xs flex items-center gap-1.5 ${startDate === getTodayDateStr() && endDate === getTodayDateStr()
-                  ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-300'
-                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-300'
+                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
                 }`}
             >
               <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
@@ -1783,8 +1788,8 @@ const Payments = () => {
                 setEndDate(yesterdayStr);
               }}
               className={`px-3 py-1.5 rounded-xl transition-all font-semibold text-xs ${startDate === getYesterdayDateStr() && endDate === getYesterdayDateStr()
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
             >
               Yesterday
@@ -1797,8 +1802,8 @@ const Payments = () => {
                 setEndDate(todayStr);
               }}
               className={`px-3 py-1.5 rounded-xl transition-all font-semibold text-xs ${startDate === getStartOfWeekStr() && endDate === getTodayDateStr()
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
             >
               This Week
@@ -1811,8 +1816,8 @@ const Payments = () => {
                 setEndDate(todayStr);
               }}
               className={`px-3 py-1.5 rounded-xl transition-all font-semibold text-xs ${startDate === `${getTodayDateStr().split('-')[0]}-${getTodayDateStr().split('-')[1]}-01` && endDate === getTodayDateStr()
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
             >
               This Month
@@ -1824,8 +1829,8 @@ const Payments = () => {
                 setEndDate(lastMonth.end);
               }}
               className={`px-3 py-1.5 rounded-xl transition-all font-semibold text-xs ${startDate === getLastMonthRange().start && endDate === getLastMonthRange().end
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
             >
               Last Month
@@ -1836,8 +1841,8 @@ const Payments = () => {
                 setEndDate('');
               }}
               className={`px-3 py-1.5 rounded-xl transition-all font-semibold text-xs ${!startDate && !endDate
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ? 'bg-indigo-600 text-white shadow-md'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
             >
               All Time
@@ -1936,8 +1941,8 @@ const Payments = () => {
                 key={method}
                 onClick={() => setSelectedMethod(method)}
                 className={`px-3 py-1.5 rounded-lg capitalize text-xs font-semibold transition-all ${selectedMethod === method
-                    ? 'bg-white text-gray-900 shadow-sm'
-                    : 'text-gray-600 hover:text-gray-900'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-600 hover:text-gray-900'
                   }`}
               >
                 {method === 'all' ? 'All Methods' : method}
@@ -1950,8 +1955,8 @@ const Payments = () => {
             <button
               onClick={() => setDirectionFilter('all')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${directionFilter === 'all'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
                 }`}
             >
               All Flow
@@ -1959,8 +1964,8 @@ const Payments = () => {
             <button
               onClick={() => setDirectionFilter('inflow')}
               className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${directionFilter === 'inflow'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-emerald-700 hover:bg-emerald-50'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'text-emerald-700 hover:bg-emerald-50'
                 }`}
             >
               <ArrowUpRight className="h-3.5 w-3.5 stroke-[2.5]" />
@@ -1969,8 +1974,8 @@ const Payments = () => {
             <button
               onClick={() => setDirectionFilter('outflow')}
               className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${directionFilter === 'outflow'
-                  ? 'bg-rose-600 text-white shadow-sm'
-                  : 'text-rose-700 hover:bg-rose-50'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'text-rose-700 hover:bg-rose-50'
                 }`}
             >
               <ArrowDownLeft className="h-3.5 w-3.5 stroke-[2.5]" />
@@ -1983,8 +1988,8 @@ const Payments = () => {
             <button
               onClick={() => setPaymentTypeFilter('all')}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${paymentTypeFilter === 'all'
-                  ? 'bg-gray-800 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ? 'bg-gray-800 text-white'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
             >
               All Types
@@ -1992,8 +1997,8 @@ const Payments = () => {
             <button
               onClick={() => setPaymentTypeFilter('membership')}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${paymentTypeFilter === 'membership'
-                  ? 'bg-green-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ? 'bg-green-600 text-white'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
             >
               Membership
@@ -2001,8 +2006,8 @@ const Payments = () => {
             <button
               onClick={() => setPaymentTypeFilter('pt')}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${paymentTypeFilter === 'pt'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ? 'bg-blue-600 text-white'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
             >
               PT
@@ -2010,8 +2015,8 @@ const Payments = () => {
             <button
               onClick={() => setPaymentTypeFilter('addon')}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${paymentTypeFilter === 'addon'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
             >
               Add-Ons
@@ -2019,8 +2024,8 @@ const Payments = () => {
             <button
               onClick={() => setPaymentTypeFilter('renewal')}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${paymentTypeFilter === 'renewal'
-                  ? 'bg-purple-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ? 'bg-purple-600 text-white'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
             >
               Renewals
@@ -2028,8 +2033,8 @@ const Payments = () => {
             <button
               onClick={() => setPaymentTypeFilter('balance')}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${paymentTypeFilter === 'balance'
-                  ? 'bg-teal-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ? 'bg-teal-600 text-white'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
             >
               Balance
@@ -2100,8 +2105,8 @@ const Payments = () => {
                     <tr
                       key={payment.id ? `pay-${payment.id}` : `pay-row-${idx}`}
                       className={`transition-colors border-b border-gray-100 ${isRefund
-                          ? 'bg-rose-50/40 hover:bg-rose-50/70 border-l-4 border-rose-500'
-                          : 'hover:bg-gray-50/80 border-l-4 border-transparent'
+                        ? 'bg-rose-50/40 hover:bg-rose-50/70 border-l-4 border-rose-500'
+                        : 'hover:bg-gray-50/80 border-l-4 border-transparent'
                         }`}
                     >
                       {selectionMode && (
@@ -2124,8 +2129,8 @@ const Payments = () => {
                           <div className="mt-1 flex items-center gap-1">
                             <span
                               className={`font-mono text-[11px] px-1.5 py-0.5 rounded border ${isRefund
-                                  ? 'bg-rose-100/70 text-rose-800 border-rose-200'
-                                  : 'bg-slate-100 text-slate-700 border-slate-200'
+                                ? 'bg-rose-100/70 text-rose-800 border-rose-200'
+                                : 'bg-slate-100 text-slate-700 border-slate-200'
                                 }`}
                               title={txnId}
                             >
@@ -2149,9 +2154,29 @@ const Payments = () => {
                       {/* Member Info */}
                       <td className="px-5 py-4">
                         <div>
-                          <p className={`font-bold text-sm ${isRefund ? 'text-rose-900' : 'text-gray-900'}`}>
-                            {memberName}
-                          </p>
+                          {payment.member_id ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedMemberForModal({
+                                  member_id: payment.member_id,
+                                  member_name: memberName,
+                                  member_phone: payment.member_phone || payment.member?.phone || '',
+                                  member_email: payment.member_email || payment.member?.email || '',
+                                  member_plan: memberPlan,
+                                })
+                              }
+                              className={`font-bold text-sm text-left hover:underline cursor-pointer transition-colors ${isRefund ? 'text-rose-900 hover:text-rose-700' : 'text-gray-900 hover:text-blue-600'
+                                }`}
+                              title="Click to view member ID, plans & full payment history"
+                            >
+                              {memberName}
+                            </button>
+                          ) : (
+                            <p className={`font-bold text-sm ${isRefund ? 'text-rose-900' : 'text-gray-900'}`}>
+                              {memberName}
+                            </p>
+                          )}
                           {payment.member_phone && (
                             <p className="text-xs text-gray-500 font-medium">{String(payment.member_phone)}</p>
                           )}
@@ -2385,6 +2410,12 @@ const Payments = () => {
           }}
         />
       )}
+      <MemberPaymentHistoryModal
+        isOpen={Boolean(selectedMemberForModal)}
+        onClose={() => setSelectedMemberForModal(null)}
+        memberSeed={selectedMemberForModal}
+        currencySymbol={currencySymbol}
+      />
     </div>
   );
 };

@@ -2752,7 +2752,7 @@ const MemberModal = ({ isOpen, onClose,
     setSaving(true);
     try {
       const memberFields = {
-        full_name: formData.full_name.trim(),
+        full_name: formatMemberName(formData.full_name.trim().replace(/\s+/g, ' ')),
         email: formData.email?.trim() || null,
         phone: formData.phone.trim(),
         address: formData.address?.trim() || null,
@@ -2938,6 +2938,21 @@ const MemberModal = ({ isOpen, onClose,
     }
   };
 
+  const formatMemberName = (val) =>
+    String(val || '').replace(/(^|\s)\S/g, (ch) => ch.toUpperCase());
+
+  const handleFullNameChange = (e) => {
+    const inputEl = e.target;
+    const selStart = inputEl.selectionStart;
+    const formatted = formatMemberName(inputEl.value);
+    setFormData(prev => ({ ...prev, full_name: formatted }));
+    if (typeof selStart === 'number') {
+      requestAnimationFrame(() => {
+        try { inputEl.setSelectionRange(selStart, selStart); } catch {}
+      });
+    }
+  };
+
   const set = (field) => (e) => setFormData(prev => ({ ...prev, [field]: e.target.value }));
 
   const handleIdProofChange = (e) => {
@@ -3040,7 +3055,7 @@ const MemberModal = ({ isOpen, onClose,
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className={labelCls}>Full Name <span className="text-red-500">*</span></label>
-                    <input type="text" required value={formData.full_name} onChange={set('full_name')}
+                    <input type="text" required value={formData.full_name} onChange={handleFullNameChange}
                       className={inputCls} placeholder="Enter full name" />
                   </div>
                   <div>
