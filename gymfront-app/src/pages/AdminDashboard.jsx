@@ -30,6 +30,7 @@ import WhatsAppChatScreen from '../components/admin/WhatsAppChatScreen';
 import WhatsAppLogs from '../components/WhatsAppLogs';
 import ActiveUsersTracker from '../components/admin/ActiveUsersTracker';
 import WhatsAppAccountsManager from '../components/admin/WhatsAppAccountsManager';
+import GymPageNotices from '../components/admin/GymPageNotices';
 import MembershipUpgradesReport from '../components/MembershipUpgradesReport';
 
 // ─── Field components ─────────────────────────────────────────────────
@@ -1146,6 +1147,7 @@ const AdminDashboard = ({ defaultTab }) => {
     { id: 'whatsapp-chat', name: 'WhatsApp Chats', icon: MessageCircle, count: unreadChatCount > 0 ? unreadChatCount : null },
     { id: 'whatsapp', name: 'WhatsApp Logs', icon: MessageSquare, count: null },
     { id: 'whatsapp-clients', name: 'Client WABAs', icon: PhoneCall, count: null },
+    { id: 'page-notices', name: 'Page Alerts', icon: Bell, count: null },
   ];
 
   const memberTotalPages = Math.max(1, Math.ceil((membersTotal || 0) / 50));
@@ -2212,6 +2214,11 @@ const AdminDashboard = ({ defaultTab }) => {
           {/* CLIENT WABA ACCOUNTS (TECH PROVIDER) */}
           {selectedTab === 'whatsapp-clients' && (
             <WhatsAppAccountsManager onSelectGym={fetchGymDetails} />
+          )}
+
+          {/* GYM PAGE ALERTS / TARGETED NOTICES */}
+          {selectedTab === 'page-notices' && (
+            <GymPageNotices gyms={gyms} />
           )}
         </main>
       </div>

@@ -28,7 +28,8 @@ import {
   FileSpreadsheet,
   Download,
   MessageCircle,
-  Send
+  Send,
+  Pencil
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../services/api';
@@ -74,6 +75,13 @@ const Balance = () => {
   const [notifyingMemberId, setNotifyingMemberId] = useState(null);
   const [notifyingAll, setNotifyingAll] = useState(false);
   const [deletingPaymentId, setDeletingPaymentId] = useState(null);
+
+  // ===== Edit Next Payment Date State =====
+  const [showEditScheduleModal, setShowEditScheduleModal] = useState(false);
+  const [memberToEditSchedule, setMemberToEditSchedule] = useState(null);
+  const [editNextPaymentDate, setEditNextPaymentDate] = useState('');
+  const [editScheduleNotes, setEditScheduleNotes] = useState('');
+  const [savingSchedule, setSavingSchedule] = useState(false);
   
   // ===== Payment allocation state =====
   const [paymentAllocation, setPaymentAllocation] = useState({
@@ -130,6 +138,26 @@ const Balance = () => {
     }
   };
   
+  const toIstDateInput = (value) => {
+    if (!value) return '';
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+      return value.trim();
+    }
+    try {
+      const parsed = parseUtcDate(value);
+      if (!parsed || isNaN(parsed.getTime())) return '';
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(parsed);
+    } catch (error) {
+      console.error('Error formatting IST date input:', error);
+      return '';
+    }
+  };
+
   const formatDateTime = (dateString) => {
     if (!dateString) return '';
     try {
@@ -443,6 +471,18 @@ const Balance = () => {
       
       const remainingBalance = totalBalance - amount;
       const isFull = amount >= totalBalance;
+
+      if (!isFull && nextPaymentDate && member.membership_id) {
+        try {
+          await api.put(`/gym/memberships/${member.membership_id}/payment-schedule`, {
+            next_payment_date: nextPaymentDate,
+            notes: paymentNotes || undefined
+          });
+        } catch (scheduleError) {
+          console.error('Failed to update next payment date:', scheduleError);
+          toast.error('Payment saved, but failed to update next payment date');
+        }
+      }
       
       const displayDateTime = paymentDateTime.toLocaleString('en-IN', {
         timeZone: 'Asia/Kolkata',
@@ -486,6 +526,9 @@ const Balance = () => {
           {isFull && <p className="text-sm text-green-600">All balances cleared!</p>}
           {!isFull && (
             <p className="text-sm text-amber-600">Remaining balance: {formatCurrency(remainingBalance)}</p>
+          )}
+          {!isFull && nextPaymentDate && (
+            <p className="text-sm text-blue-600">Next payment date: {formatDate(nextPaymentDate)}</p>
           )}
         </>
       );
@@ -572,6 +615,51 @@ const Balance = () => {
     setShowPaymentHistory(false);
     setPaymentAllocation({ membership: 0, pt: 0 });
     setShowPaymentModal(true);
+  };
+
+  const openEditScheduleModal = (member) => {
+    if (!member?.membership_id) {
+      toast.error('No membership record found to schedule a payment date');
+      return;
+    }
+    setMemberToEditSchedule(member);
+    setEditNextPaymentDate(toIstDateInput(member.next_payment_date) || getMinDate());
+    setEditScheduleNotes('');
+    setShowEditScheduleModal(true);
+  };
+
+  const closeEditScheduleModal = () => {
+    setShowEditScheduleModal(false);
+    setMemberToEditSchedule(null);
+    setEditNextPaymentDate('');
+    setEditScheduleNotes('');
+  };
+
+  const handleUpdateNextPaymentDate = async () => {
+    if (!memberToEditSchedule?.membership_id) return;
+    if (!editNextPaymentDate) {
+      toast.error('Please select a next payment date');
+      return;
+    }
+
+    setSavingSchedule(true);
+    try {
+      await api.put(`/gym/memberships/${memberToEditSchedule.membership_id}/payment-schedule`, {
+        next_payment_date: editNextPaymentDate,
+        notes: editScheduleNotes.trim() || undefined
+      });
+
+      toast.success(
+        `Next payment date updated to ${formatDate(editNextPaymentDate)} for ${memberToEditSchedule.member_name}`
+      );
+      closeEditScheduleModal();
+      await fetchBalanceData();
+    } catch (error) {
+      console.error('Error updating next payment date:', error);
+      toast.error(error.response?.data?.detail || 'Failed to update next payment date');
+    } finally {
+      setSavingSchedule(false);
+    }
   };
 
   const openClearBalanceModal = (member) => {
@@ -773,7 +861,7 @@ const Balance = () => {
           Paid
         </span>
       );
-    } else if (member.payment_status === 'overdue' || (member.next_payment_date && new Date(member.next_payment_date) < new Date())) {
+    } else if (member.payment_status === 'overdue' || (member.next_payment_date && toIstDateInput(member.next_payment_date) < toIstDateInput(new Date()))) {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
           <AlertCircle className="h-3 w-3 mr-1" />
@@ -1285,18 +1373,31 @@ const Balance = () => {
                         {getStatusBadge(member)}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        {member.next_payment_date ? (
-                          <div>
-                            <p className="text-sm text-gray-900">
-                              {new Date(member.next_payment_date).toLocaleDateString()}
-                            </p>
-                            {new Date(member.next_payment_date) < new Date() && totalBalance > 0 && (
-                              <p className="text-xs text-red-500">Overdue!</p>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-sm text-gray-400">Not set</span>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {member.next_payment_date ? (
+                            <div>
+                              <p className="text-sm text-gray-900">
+                                {formatDate(member.next_payment_date)}
+                              </p>
+                              {toIstDateInput(member.next_payment_date) < toIstDateInput(new Date()) && totalBalance > 0 && (
+                                <p className="text-xs text-red-500">Overdue!</p>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-sm text-gray-400">Not set</span>
+                          )}
+                          {member.membership_id && totalBalance > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => openEditScheduleModal(member)}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors"
+                              title={member.next_payment_date ? 'Edit Next Payment Date' : 'Set Next Payment Date'}
+                            >
+                              <Pencil className="h-3 w-3" />
+                              {member.next_payment_date ? 'Edit' : 'Set'}
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right">
                         <div className="flex items-center justify-end gap-2">
@@ -1887,6 +1988,122 @@ const Balance = () => {
                   <Trash2 className="h-4 w-4" />
                 )}
                 {clearingBalance ? 'Removing...' : 'Remove Balance Entry'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Next Payment Date Modal */}
+      {showEditScheduleModal && memberToEditSchedule && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b bg-blue-50">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-blue-100 rounded-lg">
+                  <CalendarDays className="h-5 w-5 text-blue-600" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900">
+                    {memberToEditSchedule.next_payment_date ? 'Edit Next Payment Date' : 'Set Next Payment Date'}
+                  </h3>
+                  <p className="text-xs text-gray-500">{memberToEditSchedule.member_name}</p>
+                </div>
+              </div>
+              <button
+                onClick={closeEditScheduleModal}
+                className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-white/70 transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="bg-gray-50 rounded-xl p-4 space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Plan</span>
+                  <span className="font-medium text-gray-900">{memberToEditSchedule.plan_name || 'Membership'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Remaining Balance</span>
+                  <span className="font-bold text-red-600">{formatCurrency(getTotalBalance(memberToEditSchedule))}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Current Due Date</span>
+                  <span className="font-medium text-gray-900">
+                    {memberToEditSchedule.next_payment_date ? formatDate(memberToEditSchedule.next_payment_date) : 'Not set'}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                  Next Payment Date <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={editNextPaymentDate}
+                  min={toIstDateInput(new Date())}
+                  onChange={(e) => setEditNextPaymentDate(e.target.value)}
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm"
+                />
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {getSuggestedDates().map((date, idx) => {
+                    const dateStr = toIstDateInput(date);
+                    const labels = ['+7 Days', '+14 Days', '+1 Month'];
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setEditNextPaymentDate(dateStr)}
+                        className={`px-2.5 py-1 text-xs rounded-full border transition-colors ${
+                          editNextPaymentDate === dateStr
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                        }`}
+                      >
+                        {labels[idx]} ({formatDate(dateStr)})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                  Notes <span className="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <textarea
+                  rows="2"
+                  value={editScheduleNotes}
+                  onChange={(e) => setEditScheduleNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm resize-none"
+                  placeholder="e.g. Member promised remaining balance next week"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 px-6 py-4 border-t bg-gray-50">
+              <button
+                type="button"
+                onClick={closeEditScheduleModal}
+                disabled={savingSchedule}
+                className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-100 text-sm font-medium transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleUpdateNextPaymentDate}
+                disabled={savingSchedule || !editNextPaymentDate}
+                className="flex items-center gap-2 px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium transition-colors"
+              >
+                {savingSchedule ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Calendar className="h-4 w-4" />
+                )}
+                {savingSchedule ? 'Saving...' : 'Save Date'}
               </button>
             </div>
           </div>

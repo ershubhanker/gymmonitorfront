@@ -55,6 +55,7 @@ import WhatsAppContactNotice from '../components/WhatsAppContactNotice';
 import WhatsAppChatScreen from '../components/admin/WhatsAppChatScreen';
 import BillingSettings from './BillingSettings'; // ✅ NEW — SaaS billing tab
 import MembershipUpgradesReport from '../components/MembershipUpgradesReport';
+import PageNoticeBanner from '../components/PageNoticeBanner';
 
 const AUTO_REFRESH_INTERVAL = 60000;
 
@@ -2626,6 +2627,7 @@ const Dashboard = () => {
 
         {/* Page Content */}
         <div className="p-4 sm:p-5 md:p-6">
+          <PageNoticeBanner page={activeTab} />
           {activeTab === 'dashboard' && renderDashboard()}
           {activeTab === 'members' && canSeeMembers && (
             <Members 

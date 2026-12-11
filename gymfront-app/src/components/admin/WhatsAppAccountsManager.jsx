@@ -10,7 +10,7 @@ import {
 import api from '../../services/api';
 import toast from 'react-hot-toast';
 
-function SearchableGymInput({
+export function SearchableGymInput({
   gyms = [],
   value,
   onChange,
@@ -45,9 +45,10 @@ function SearchableGymInput({
     if (!searchTerm.trim()) return true;
     const q = searchTerm.toLowerCase();
     const nameMatch = (g.name || '').toLowerCase().includes(q);
+    const codeMatch = (g.gym_code || '').toLowerCase().includes(q);
     const idMatch = String(g.id).includes(q);
     const phoneMatch = (g.phone || '').includes(q) || (g.whatsapp_phone_number || '').includes(q);
-    return nameMatch || idMatch || phoneMatch;
+    return nameMatch || codeMatch || idMatch || phoneMatch;
   });
 
   const handleSelect = (gym) => {
