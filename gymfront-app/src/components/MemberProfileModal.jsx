@@ -663,6 +663,8 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   const [payments, setPayments] = useState(normalizedInitial?.payments || []);
   const [loadingPayments, setLoadingPayments] = useState(false);
   const [membershipHistory, setMembershipHistory] = useState(normalizedInitial?.memberships || []);
+  const [deletingMembershipId, setDeletingMembershipId] = useState(null);
+  const [activatingMembershipId, setActivatingMembershipId] = useState(null);
   const [attendanceHistory, setAttendanceHistory] = useState([]);
   const [loadingAttendance, setLoadingAttendance] = useState(false);
   const [deletingComment, setDeletingComment] = useState(null);
@@ -1613,6 +1615,99 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
       toast.dismiss('delete-payment');
       console.error('Error deleting payment:', err);
       toast.error(err.response?.data?.detail || 'Failed to delete payment');
+    }
+  };
+
+  const getIstTodayKey = () =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+
+  const getIstDateKey = (value) => {
+    if (!value) return '';
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+      return value.trim();
+    }
+    const parsed = parseUtcDate(value);
+    if (!parsed || isNaN(parsed.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(parsed);
+  };
+
+  const refreshAfterMembershipChange = async () => {
+    await Promise.all([
+      fetchMemberDetails(),
+      fetchMembershipHistory(),
+      fetchPayments(),
+      fetchBalanceDetails(),
+    ]);
+    window.dispatchEvent(new CustomEvent('paymentUpdated'));
+    window.dispatchEvent(new CustomEvent('memberUpdated'));
+    if (onUpdate) onUpdate();
+  };
+
+  const handleDeleteMembership = async (membership) => {
+    if (!membership?.id) return;
+    const planName = membership.plan?.name || 'Membership Plan';
+    const dateRange = `${formatDate(membership.start_date)} – ${formatDate(membership.end_date)}`;
+    const todayKey = getIstTodayKey();
+    const candidateNext = membership.status === 'active'
+      ? membershipHistory.find(
+          (m) =>
+            m.id !== membership.id &&
+            m.status !== 'cancelled' &&
+            (!m.end_date || getIstDateKey(m.end_date) >= todayKey)
+        )
+      : null;
+
+    let confirmMsg = `Remove "${planName}" (${dateRange}, Paid: ${formatCurrency(membership.amount_paid || 0)}, Balance: ${formatCurrency(membership.balance_due || 0)}) from membership history?`;
+    if (candidateNext) {
+      confirmMsg += `\n\nThe previous valid plan ("${candidateNext.plan?.name || 'Plan'}", ${formatDate(candidateNext.start_date)} – ${formatDate(candidateNext.end_date)}, Paid: ${formatCurrency(candidateNext.amount_paid || 0)}) will automatically be restored as Active.`;
+    }
+    if (Number(membership.amount_paid || 0) > 0) {
+      confirmMsg += `\n\nWarning: Any payment records directly linked to this plan entry will also be removed.`;
+    }
+
+    if (!window.confirm(confirmMsg)) return;
+
+    setDeletingMembershipId(membership.id);
+    try {
+      const res = await api.delete(`/gym/memberships/${membership.id}?activate_previous=true`);
+      toast.success(res.data?.message || 'Plan entry removed successfully');
+      await refreshAfterMembershipChange();
+    } catch (err) {
+      console.error('Error removing membership:', err);
+      toast.error(err.response?.data?.detail || 'Failed to remove plan entry');
+    } finally {
+      setDeletingMembershipId(null);
+    }
+  };
+
+  const handleActivateMembership = async (membership) => {
+    if (!membership?.id) return;
+    const planName = membership.plan?.name || 'Membership Plan';
+    const dateRange = `${formatDate(membership.start_date)} – ${formatDate(membership.end_date)}`;
+    if (!window.confirm(`Make "${planName}" (${dateRange}) the Active plan for this member?`)) {
+      return;
+    }
+
+    setActivatingMembershipId(membership.id);
+    try {
+      const res = await api.post(`/gym/memberships/${membership.id}/activate`);
+      toast.success(res.data?.message || 'Plan activated successfully');
+      await refreshAfterMembershipChange();
+    } catch (err) {
+      console.error('Error activating membership:', err);
+      toast.error(err.response?.data?.detail || 'Failed to activate plan');
+    } finally {
+      setActivatingMembershipId(null);
     }
   };
 
@@ -4405,9 +4500,16 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
             </h3>
             {membershipHistory.length > 0 ? (
               <div className="space-y-2">
-                {membershipHistory.map((membership) => (
+                {membershipHistory.map((membership) => {
+                  const todayKey = getIstTodayKey();
+                  const endKey = getIstDateKey(membership.end_date);
+                  const canActivate = membership.status !== 'active' && (!endKey || endKey >= todayKey);
+                  const isDeletingThis = deletingMembershipId === membership.id;
+                  const isActivatingThis = activatingMembershipId === membership.id;
+
+                  return (
                   <div key={membership.id} className="bg-gray-50 border border-gray-200/80 rounded-lg p-3 hover:border-gray-300 transition-colors">
-                    <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                       <div className="flex items-center gap-1.5">
                         <span className="font-semibold text-gray-900 text-xs">{membership.plan?.name || 'Unknown Plan'}</span>
                         {membership.plan?.duration_days && (
@@ -4416,7 +4518,39 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                           </span>
                         )}
                       </div>
-                      {getStatusBadge(membership.status)}
+                      <div className="flex items-center gap-1.5">
+                        {getStatusBadge(membership.status)}
+                        {canActivate && (
+                          <button
+                            type="button"
+                            onClick={() => handleActivateMembership(membership)}
+                            disabled={isActivatingThis || isDeletingThis}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors disabled:opacity-50"
+                            title="Make this plan Active"
+                          >
+                            {isActivatingThis ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <CheckCircle className="h-3 w-3" />
+                            )}
+                            Make Active
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMembership(membership)}
+                          disabled={isDeletingThis || isActivatingThis}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md transition-colors disabled:opacity-50"
+                          title="Remove this plan entry"
+                        >
+                          {isDeletingThis ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3 w-3" />
+                          )}
+                          Remove
+                        </button>
+                      </div>
                     </div>
                     <div className="grid grid-cols-2 gap-1 text-[10px]">
                       <div>
@@ -4439,7 +4573,8 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <p className="text-xs text-gray-400 text-center py-2">No previous membership records</p>

@@ -50,6 +50,7 @@ export default function UpgradePlanModal({
   // Calculation / preview state
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewData, setPreviewData] = useState(null);
+  const [previewError, setPreviewError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Filter available upgrade plans (plans other than the current plan)
@@ -68,11 +69,13 @@ export default function UpgradePlanModal({
   useEffect(() => {
     if (!isOpen || !member?.id || !selectedPlanId) {
       setPreviewData(null);
+      setPreviewError(null);
       return;
     }
 
     let isMounted = true;
     setPreviewLoading(true);
+    setPreviewError(null);
 
     api.post(`/gym/members/${member.id}/change-plan/preview`, {
       member_id: member.id,
@@ -82,10 +85,15 @@ export default function UpgradePlanModal({
       .then(res => {
         if (isMounted) {
           setPreviewData(res.data);
+          setPreviewError(null);
         }
       })
       .catch(err => {
         console.warn('Preview calculation error:', err);
+        if (isMounted) {
+          setPreviewData(null);
+          setPreviewError(err.response?.data?.detail || 'Could not calculate preview for this date');
+        }
       })
       .finally(() => {
         if (isMounted) setPreviewLoading(false);
@@ -321,6 +329,13 @@ export default function UpgradePlanModal({
                 <div className="flex items-center gap-2 text-xs text-emerald-600 py-1">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   <span>Calculating upgrade duration and prorated credit...</span>
+                </div>
+              )}
+
+              {!previewLoading && previewError && (
+                <div className="flex items-center gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{previewError}</span>
                 </div>
               )}
 
