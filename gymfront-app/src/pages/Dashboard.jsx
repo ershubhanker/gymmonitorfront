@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCache, CACHE_KEYS } from '../context/CacheContext';
-import api, { API_BASE_URL, fetchMemberStatsOptimized } from '../services/api';
+import api, { API_BASE_URL } from '../services/api';
 import toast from 'react-hot-toast';
 import { usePermissions } from '../hooks/usePermissions';
 
@@ -518,16 +518,29 @@ const Dashboard = () => {
 
   // ─── FETCH DASHBOARD DATA ───────────────────────────────────────────────
   const fetchDashboardData = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
+    const cachedSnapshot = !silent ? getCache(CACHE_KEYS.DASHBOARD_STATS) : null;
+    const hasHydratedSnapshot = Boolean(cachedSnapshot && cachedSnapshot.stats);
+
+    if (hasHydratedSnapshot) {
+      setStats(prev => ({ ...prev, ...cachedSnapshot.stats }));
+      if (Array.isArray(cachedSnapshot.membersWithBalanceList)) {
+        setMembersWithBalanceList(cachedSnapshot.membersWithBalanceList);
+      }
+      if (Array.isArray(cachedSnapshot.recentLeads)) {
+        setRecentLeads(cachedSnapshot.recentLeads);
+      }
+      if (Array.isArray(cachedSnapshot.recentActivities)) {
+        setRecentActivities(cachedSnapshot.recentActivities);
+      }
+      if (Array.isArray(cachedSnapshot.upcomingClasses)) {
+        setUpcomingClasses(cachedSnapshot.upcomingClasses);
+      }
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     
     try {
-      const cachedStats = !silent ? getCache(CACHE_KEYS.DASHBOARD_STATS) : null;
-      
-      if (cachedStats && !silent) {
-        console.log('📊 Using cached dashboard stats');
-        setStats(prev => ({ ...prev, ...cachedStats }));
-      }
-      
       let statsData = { data: null };
       let membersData = { data: [] };
       let paymentsData = { data: [] };
@@ -537,42 +550,13 @@ const Dashboard = () => {
       let balanceMembersData = { data: [] };
       let leadsData = { data: [] };
   
-      if (canSeeDashboard) {
-        try {
-          const statsResult = await fetchMemberStatsOptimized();
-          
-          if (statsResult) {
-            statsData = { data: {
-              total_members: statsResult.total_members || 0,
-              active_members: statsResult.active_members || 0,
-              new_members_this_month: statsResult.new_this_month || 0,
-              today_checkins: statsResult.today_checkins || 0,
-              total_revenue: statsResult.total_revenue || 0,
-              monthly_revenue: statsResult.monthly_revenue || 0,
-              revenue_growth: statsResult.revenue_growth || 0,
-              total_expenses: statsResult.total_expenses || 0,
-              monthly_expenses: statsResult.monthly_expenses || 0,
-              expense_growth: statsResult.expense_growth || 0,
-              net_profit: statsResult.net_profit || 0,
-              profit_margin: statsResult.profit_margin || 0,
-              expense_by_category: statsResult.expense_by_category || {},
-              average_attendance: statsResult.average_attendance || 0,
-              peak_hour: statsResult.peak_hour || "5:00 PM - 7:00 PM",
-              popular_class: statsResult.popular_class || "HIIT Training",
-              member_retention: statsResult.member_retention || 87,
-              trainer_count: statsResult.trainer_count || 0,
-              upcoming_classes: statsResult.upcoming_classes || []
-            } };
-            
-            setCache(CACHE_KEYS.DASHBOARD_STATS, statsData.data, 3 * 60 * 1000);
-          }
-        } catch (err) {
-          console.warn('Could not fetch optimized stats:', err);
-        }
-      }
-  
       const promises = [];
       const endpointMap = {};
+
+      if (canSeeDashboard) {
+        promises.push(fetchSilently('/gym/dashboard/stats/optimized'));
+        endpointMap.stats = promises.length - 1;
+      }
   
       if (canSeeMembers) {
         promises.push(fetchSilently('/gym/members?limit=30&sort=-created_at'));
@@ -608,6 +592,7 @@ const Dashboard = () => {
   
       const results = await Promise.all(promises);
   
+      if (endpointMap.stats !== undefined) statsData = results[endpointMap.stats] || { data: null };
       if (endpointMap.members !== undefined) membersData = results[endpointMap.members];
       if (endpointMap.payments !== undefined) paymentsData = results[endpointMap.payments];
       if (endpointMap.memberships !== undefined) membershipsData = results[endpointMap.memberships];
@@ -988,17 +973,27 @@ const Dashboard = () => {
         netRevenue
       };
   
+      const finalActivities = sortedActivities.length > 0 ? sortedActivities : [
+        { id: 1, member: 'No activities yet', action: '', time: '', type: 'info', avatar: 'N' }
+      ];
+      const finalClasses = statsApiData.upcoming_classes || [];
+
       setStats(newStats);
       setMembersWithBalanceList(processedMembersWithBalance);
       setRecentLeads(processedRecentLeads);
-      setRecentActivities(sortedActivities.length > 0 ? sortedActivities : [
-        { id: 1, member: 'No activities yet', action: '', time: '', type: 'info', avatar: 'N' }
-      ]);
-  
-      setUpcomingClasses(statsApiData.upcoming_classes || []);
+      setRecentActivities(finalActivities);
+      setUpcomingClasses(finalClasses);
+
+      setCache(CACHE_KEYS.DASHBOARD_STATS, {
+        stats: newStats,
+        membersWithBalanceList: processedMembersWithBalance,
+        recentLeads: processedRecentLeads,
+        recentActivities: finalActivities,
+        upcomingClasses: finalClasses,
+      }, 3 * 60 * 1000);
       
     } catch (error) {
-      if (!silent && error.response?.status !== 403) {
+      if (!silent && !hasHydratedSnapshot && error.response?.status !== 403) {
         console.error('Error fetching dashboard data:', error);
         toast.error('Failed to load dashboard data');
       }
@@ -1017,8 +1012,10 @@ const Dashboard = () => {
     sessionStorage.setItem('dashboard_cache_invalidated', 'true');
     
     fetchDashboardData(false);
-    fetchFollowupsCount();
-  }, [clearCachePattern, invalidateCache, fetchDashboardData, fetchFollowupsCount]);
+    if (!(activeTab === 'dashboard' && canViewLeadStats)) {
+      fetchFollowupsCount();
+    }
+  }, [clearCachePattern, invalidateCache, fetchDashboardData, fetchFollowupsCount, activeTab, canViewLeadStats]);
 
   useEffect(() => {
     const handleDataChange = () => {
@@ -1056,33 +1053,39 @@ const Dashboard = () => {
   }, [refreshDashboard]);
 
   useEffect(() => {
-    if (!permissionsLoading) {
+    if (!permissionsLoading || isAdmin) {
       fetchDashboardData(false);
-      fetchFollowupsCount();
+      if (!(activeTab === 'dashboard' && canViewLeadStats)) {
+        fetchFollowupsCount();
+      }
     }
-  }, [fetchDashboardData, permissionsLoading, fetchFollowupsCount]);
+  }, [fetchDashboardData, permissionsLoading, isAdmin, fetchFollowupsCount, activeTab, canViewLeadStats]);
 
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
         fetchDashboardData(true);
-        fetchFollowupsCount();
+        if (!(activeTab === 'dashboard' && canViewLeadStats)) {
+          fetchFollowupsCount();
+        }
       }
     }, AUTO_REFRESH_INTERVAL);
 
     return () => clearInterval(timer);
-  }, [fetchDashboardData, fetchFollowupsCount]);
+  }, [fetchDashboardData, fetchFollowupsCount, activeTab, canViewLeadStats]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         fetchDashboardData(true);
-        fetchFollowupsCount();
+        if (!(activeTab === 'dashboard' && canViewLeadStats)) {
+          fetchFollowupsCount();
+        }
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [fetchDashboardData, fetchFollowupsCount]);
+  }, [fetchDashboardData, fetchFollowupsCount, activeTab, canViewLeadStats]);
 
   useEffect(() => {
     if (activeTab === 'whatsapp-logs') {
@@ -1806,6 +1809,7 @@ const Dashboard = () => {
             {/* Today's Follow-ups Card */}
             {canViewLeadStats && (
               <FollowUpCard
+                onCountChange={setFollowupsCount}
                 onFollowUpClick={(lead) => {
                   if (lead && lead.viewAll) {
                     setActiveTab('leads');

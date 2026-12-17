@@ -1,5 +1,5 @@
 // src/components/DoneFollowUpCard.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   CheckCircle2, 
   CheckCircle,
@@ -20,24 +20,32 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import toast from 'react-hot-toast';
+import { useCache } from '../context/CacheContext';
+
+const DONE_FOLLOWUPS_CACHE_KEY = 'followups_done_today';
 
 const DoneFollowUpCard = ({ 
   onFollowUpClick, 
   onRefresh,
   autoRefreshInterval = 60000 // 1 minute
 }) => {
-  const [doneFollowups, setDoneFollowups] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [count, setCount] = useState(0);
+  const { getCache, setCache } = useCache();
+  const initialCached = getCache(DONE_FOLLOWUPS_CACHE_KEY);
+  const [doneFollowups, setDoneFollowups] = useState(() => initialCached?.done_followups || []);
+  const [loading, setLoading] = useState(() => !initialCached);
+  const [count, setCount] = useState(() => initialCached?.count || 0);
   const [showAll, setShowAll] = useState(false);
 
-  const fetchDoneFollowups = async () => {
+  const fetchDoneFollowups = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent && doneFollowups.length === 0) setLoading(true);
       const response = await api.get('/gym/followups/done-today');
       if (response.data) {
-        setDoneFollowups(response.data.done_followups || []);
-        setCount(response.data.count || 0);
+        const list = response.data.done_followups || [];
+        const total = response.data.count || 0;
+        setDoneFollowups(list);
+        setCount(total);
+        setCache(DONE_FOLLOWUPS_CACHE_KEY, { done_followups: list, count: total }, 2 * 60 * 1000);
       }
     } catch (error) {
       console.error('Error fetching done followups:', error);
@@ -47,14 +55,14 @@ const DoneFollowUpCard = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [setCache]);
 
   useEffect(() => {
-    fetchDoneFollowups();
+    fetchDoneFollowups(Boolean(initialCached));
     
     // Auto-refresh interval
     const interval = setInterval(() => {
-      fetchDoneFollowups();
+      fetchDoneFollowups(true);
     }, autoRefreshInterval);
     
     return () => clearInterval(interval);
@@ -63,7 +71,7 @@ const DoneFollowUpCard = ({
   // Listen for real-time lead updates & follow-up completion events
   useEffect(() => {
     const handleUpdate = () => {
-      fetchDoneFollowups();
+      fetchDoneFollowups(true);
     };
     
     window.addEventListener('followupCompleted', handleUpdate);
@@ -75,7 +83,7 @@ const DoneFollowUpCard = ({
       window.removeEventListener('leadUpdated', handleUpdate);
       window.removeEventListener('leadAdded', handleUpdate);
     };
-  }, []);
+  }, [fetchDoneFollowups]);
 
   const getQualityIcon = (quality) => {
     switch (quality) {
@@ -157,7 +165,7 @@ const DoneFollowUpCard = ({
             <h3 className="font-title text-title-md text-light-on-surface">Done Follow-ups</h3>
           </div>
           <button 
-            onClick={fetchDoneFollowups}
+            onClick={() => fetchDoneFollowups(false)}
             className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors"
             title="Refresh"
           >
@@ -204,7 +212,7 @@ const DoneFollowUpCard = ({
             </button>
           )}
           <button 
-            onClick={fetchDoneFollowups}
+            onClick={() => fetchDoneFollowups(false)}
             className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors"
             title="Refresh"
           >

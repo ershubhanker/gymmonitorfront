@@ -1,5 +1,5 @@
 // src/components/FollowUpCard.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Calendar, 
   Clock, 
@@ -23,26 +23,40 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import toast from 'react-hot-toast';
+import { useCache, CACHE_KEYS } from '../context/CacheContext';
 
 const FollowUpCard = ({ 
   onFollowUpClick, 
   onRefresh,
+  onCountChange,
   autoRefreshInterval = 60000 // 1 minute
 }) => {
-  const [followups, setFollowups] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [count, setCount] = useState(0);
+  const { getCache, setCache } = useCache();
+  const initialCached = getCache(CACHE_KEYS.FOLLOWUPS_TODAY);
+  const [followups, setFollowups] = useState(() => initialCached?.followups || []);
+  const [loading, setLoading] = useState(() => !initialCached);
+  const [count, setCount] = useState(() => initialCached?.count || 0);
   const [showAll, setShowAll] = useState(false);
   const [expandedLead, setExpandedLead] = useState(null);
   const [processingId, setProcessingId] = useState(null);
 
-  const fetchFollowups = async () => {
+  useEffect(() => {
+    if (onCountChange && initialCached?.count !== undefined) {
+      onCountChange(initialCached.count || 0);
+    }
+  }, []); // sync initial cached count once on mount
+
+  const fetchFollowups = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent && followups.length === 0) setLoading(true);
       const response = await api.get('/gym/followups/today');
       if (response.data) {
-        setFollowups(response.data.followups || []);
-        setCount(response.data.count || 0);
+        const list = response.data.followups || [];
+        const total = response.data.count || 0;
+        setFollowups(list);
+        setCount(total);
+        setCache(CACHE_KEYS.FOLLOWUPS_TODAY, { followups: list, count: total }, 2 * 60 * 1000);
+        if (onCountChange) onCountChange(total);
       }
     } catch (error) {
       console.error('Error fetching followups:', error);
@@ -53,14 +67,14 @@ const FollowUpCard = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [getCache, setCache, onCountChange]);
 
   useEffect(() => {
-    fetchFollowups();
+    fetchFollowups(Boolean(initialCached));
     
     // Auto-refresh
     const interval = setInterval(() => {
-      fetchFollowups();
+      fetchFollowups(true);
     }, autoRefreshInterval);
     
     return () => clearInterval(interval);
@@ -69,7 +83,7 @@ const FollowUpCard = ({
   // Listen for lead updates
   useEffect(() => {
     const handleLeadUpdate = () => {
-      fetchFollowups();
+      fetchFollowups(true);
     };
     
     window.addEventListener('leadAdded', handleLeadUpdate);
@@ -79,7 +93,7 @@ const FollowUpCard = ({
       window.removeEventListener('leadAdded', handleLeadUpdate);
       window.removeEventListener('leadUpdated', handleLeadUpdate);
     };
-  }, []);
+  }, [fetchFollowups]);
 
   const handleCompleteFollowUp = async (leadId) => {
     try {
@@ -220,7 +234,7 @@ const FollowUpCard = ({
             <h3 className="font-title text-title-md text-light-on-surface">Today's Follow-ups</h3>
           </div>
           <button 
-            onClick={fetchFollowups}
+            onClick={() => fetchFollowups(false)}
             className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors"
             title="Refresh"
           >
@@ -266,7 +280,7 @@ const FollowUpCard = ({
               </button>
             )}
             <button 
-              onClick={fetchFollowups}
+              onClick={() => fetchFollowups(false)}
               className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors"
               title="Refresh"
             >

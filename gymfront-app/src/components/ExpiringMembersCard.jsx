@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import toast from 'react-hot-toast';
+import { useCache } from '../context/CacheContext';
 
 const ExpiringMembersCard = ({ 
   onMemberClick, 
@@ -25,6 +26,7 @@ const ExpiringMembersCard = ({
   gymName = '',
   initialMembers = []
 }) => {
+  const { getCache, setCache } = useCache();
   // Mode: '7d' | '15d' | '30d' | 'this_month' | 'next_month' | 'specific_date' | 'custom_range'
   const [filterMode, setFilterMode] = useState('7d');
   
@@ -40,15 +42,26 @@ const ExpiringMembersCard = ({
   const [rangeStart, setRangeStart] = useState(todayStr);
   const [rangeEnd, setRangeEnd] = useState(defaultFutureDate);
 
-  const [members, setMembers] = useState(initialMembers || []);
+  const [members, setMembers] = useState(() => getCache('expiring_members_7d') || initialMembers || []);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [showSearch, setShowSearch] = useState(false);
 
   // ─── Fetch Expiring Members based on current filter ──────────────────────────
-  const fetchExpiringMembers = useCallback(async () => {
-    try {
+  const fetchExpiringMembers = useCallback(async (forceSpinner = false) => {
+    const cacheKey = (filterMode !== 'specific_date' && filterMode !== 'custom_range')
+      ? `expiring_members_${filterMode}`
+      : null;
+    const cachedList = cacheKey ? getCache(cacheKey) : null;
+
+    if (cachedList) {
+      setMembers(cachedList);
+      if (!forceSpinner) setLoading(false);
+    } else {
       setLoading(true);
+    }
+
+    try {
       let url = '/gym/memberships/expiring-soon';
       const params = new URLSearchParams();
 
@@ -84,14 +97,19 @@ const ExpiringMembersCard = ({
       const res = await api.get(fullUrl);
       if (Array.isArray(res.data)) {
         setMembers(res.data);
+        if (cacheKey) {
+          setCache(cacheKey, res.data, 2 * 60 * 1000);
+        }
       }
     } catch (err) {
       console.error('Error fetching expiring memberships:', err);
-      toast.error('Failed to load expiring memberships');
+      if (!cachedList) {
+        toast.error('Failed to load expiring memberships');
+      }
     } finally {
       setLoading(false);
     }
-  }, [filterMode, specificDate, rangeStart, rangeEnd, todayStr]);
+  }, [filterMode, specificDate, rangeStart, rangeEnd, todayStr, getCache, setCache]);
 
   useEffect(() => {
     fetchExpiringMembers();
