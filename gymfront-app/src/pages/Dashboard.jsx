@@ -1052,40 +1052,53 @@ const Dashboard = () => {
     };
   }, [refreshDashboard]);
 
+  const activeTabRef = useRef(activeTab);
+  const canViewLeadStatsRef = useRef(canViewLeadStats);
+  const initialDashboardFetchRef = useRef(false);
+
   useEffect(() => {
-    if (!permissionsLoading || isAdmin) {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  useEffect(() => {
+    canViewLeadStatsRef.current = canViewLeadStats;
+  }, [canViewLeadStats]);
+
+  useEffect(() => {
+    if ((!permissionsLoading || isAdmin) && !initialDashboardFetchRef.current) {
+      initialDashboardFetchRef.current = true;
       fetchDashboardData(false);
-      if (!(activeTab === 'dashboard' && canViewLeadStats)) {
+      if (!(activeTabRef.current === 'dashboard' && canViewLeadStatsRef.current)) {
         fetchFollowupsCount();
       }
     }
-  }, [fetchDashboardData, permissionsLoading, isAdmin, fetchFollowupsCount, activeTab, canViewLeadStats]);
+  }, [fetchDashboardData, permissionsLoading, isAdmin, fetchFollowupsCount]);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && activeTabRef.current === 'dashboard') {
         fetchDashboardData(true);
-        if (!(activeTab === 'dashboard' && canViewLeadStats)) {
+        if (!canViewLeadStatsRef.current) {
           fetchFollowupsCount();
         }
       }
     }, AUTO_REFRESH_INTERVAL);
 
     return () => clearInterval(timer);
-  }, [fetchDashboardData, fetchFollowupsCount, activeTab, canViewLeadStats]);
+  }, [fetchDashboardData, fetchFollowupsCount]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && activeTabRef.current === 'dashboard') {
         fetchDashboardData(true);
-        if (!(activeTab === 'dashboard' && canViewLeadStats)) {
+        if (!canViewLeadStatsRef.current) {
           fetchFollowupsCount();
         }
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [fetchDashboardData, fetchFollowupsCount, activeTab, canViewLeadStats]);
+  }, [fetchDashboardData, fetchFollowupsCount]);
 
   useEffect(() => {
     if (activeTab === 'whatsapp-logs') {
