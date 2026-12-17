@@ -3,10 +3,9 @@ import React, { useState } from 'react';
 import { 
   Cake, 
   Gift, 
-  Calendar, 
-  Phone, 
   RefreshCw,
-  Sparkles
+  Sparkles,
+  MessageCircle
 } from 'lucide-react';
 
 const BirthdayCard = ({ 
@@ -41,53 +40,59 @@ const BirthdayCard = ({
   // 1. Loading State
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl shadow-lg p-6 h-full flex flex-col justify-between">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <div className="bg-pink-100 p-2 rounded-lg">
-              <Cake className="h-5 w-5 text-pink-600" />
+      <div className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col justify-between">
+        <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+          <div className="flex items-center gap-2.5">
+            <div className="inline-flex items-center justify-center w-8 h-8 rounded bg-light-surface-container-low text-light-primary shrink-0">
+              <Cake className="h-4 w-4" />
             </div>
-            <h3 className="text-lg font-bold text-gray-800">Birthdays</h3>
+            <h3 className="font-title text-title-md text-light-on-surface">Birthdays</h3>
           </div>
         </div>
         <div className="flex items-center justify-center py-12">
-          <RefreshCw className="h-8 w-8 text-pink-500 animate-spin" />
+          <RefreshCw className="h-6 w-6 text-light-primary animate-spin" />
         </div>
       </div>
     );
   }
 
-  // 2. Empty State (Matching the membership expiry notification card design)
+  // 2. Empty State
   if (totalCount === 0) {
     return (
-      <div className="bg-white rounded-2xl shadow-lg hover:shadow-xl transition-all p-6 h-full flex flex-col justify-between">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <div className="bg-gradient-to-r from-pink-500 to-rose-500 p-2 rounded-lg text-white">
-              <Cake className="h-5 w-5" />
+      <div className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col justify-between">
+        <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+          <div className="flex items-center gap-2.5">
+            <div className="inline-flex items-center justify-center w-8 h-8 rounded bg-light-surface-container-low text-light-primary shrink-0">
+              <Cake className="h-4 w-4" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-gray-800">Birthdays</h3>
-              <p className="text-xs text-gray-500">Today & next 7 days</p>
+              <h3 className="font-title text-title-md text-light-on-surface">Birthdays</h3>
+              <p className="font-body text-body-sm text-light-on-surface-variant">Today & next 7 days</p>
             </div>
           </div>
           {onRefresh && (
             <button 
               onClick={onRefresh}
-              className="text-pink-600 hover:text-pink-700 transition-colors p-1.5 rounded-lg hover:bg-pink-50"
+              className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors"
               title="Refresh"
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
         
         <div className="text-center py-8 my-auto">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-pink-100 to-rose-100 rounded-full mb-3 shadow-sm text-pink-500">
-            <Gift className="h-8 w-8" />
+          <div className="inline-flex items-center justify-center w-12 h-12 bg-light-surface-container-low rounded-full mb-3 text-light-primary">
+            <Gift className="h-6 w-6" />
           </div>
-          <p className="text-gray-900 font-bold text-base mb-1">No Birthdays This Week! 🎂</p>
-          <p className="text-gray-500 text-xs max-w-xs mx-auto">No member or staff birthdays in the next 7 days.</p>
+          <p className="font-title text-title-md text-light-on-surface mb-1">No Birthdays This Week</p>
+          <p className="font-body text-body-sm text-light-on-surface-variant max-w-xs mx-auto">No member or staff birthdays in the next 7 days.</p>
+        </div>
+
+        <div className="pt-3 border-t border-light-outline-variant">
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Automated WhatsApp wishes can be triggered from member profiles.
+          </p>
         </div>
       </div>
     );
@@ -95,25 +100,25 @@ const BirthdayCard = ({
 
   // 3. Active Birthday List State
   return (
-    <div className="bg-white rounded-2xl shadow-lg hover:shadow-xl transition-all overflow-hidden h-full flex flex-col">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-pink-500 via-rose-500 to-purple-500 px-6 py-4 text-white">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3">
-            <div className="bg-white/20 p-2 rounded-lg backdrop-blur-xs flex-shrink-0">
-              <Cake className="h-5 w-5 text-white" />
+    <div className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-4">
+      <div className="flex flex-col gap-4 flex-1 min-h-0">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-light-outline-variant">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="inline-flex items-center justify-center w-8 h-8 rounded bg-light-surface-container-low text-light-primary shrink-0">
+              <Cake className="h-4 w-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-lg font-bold text-white">Birthdays</h3>
+                <h3 className="font-title text-title-md text-light-on-surface">Birthdays</h3>
                 {todayCount > 0 && (
-                  <span className="bg-white text-pink-600 text-xs font-extrabold px-2.5 py-0.5 rounded-full shadow-xs animate-bounce flex items-center gap-1">
-                    <Sparkles className="h-3 w-3 text-pink-500" />
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-md">
+                    <Sparkles className="h-3 w-3" />
                     {todayCount} Today!
                   </span>
                 )}
               </div>
-              <p className="text-white/85 text-xs sm:text-sm mt-0.5">
+              <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
                 {todayCount > 0 
                   ? `${todayCount} celebrating today · ${totalCount} this week`
                   : `${totalCount} upcoming in the next 7 days`
@@ -122,28 +127,26 @@ const BirthdayCard = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {onRefresh && (
-              <button 
-                onClick={onRefresh}
-                className="text-white/80 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/10"
-                title="Refresh"
-              >
-                <RefreshCw className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+          {onRefresh && (
+            <button 
+              onClick={onRefresh}
+              className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors shrink-0"
+              title="Refresh"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
         {/* Tab Filters */}
-        {(hasMembers && hasStaff || todayCount > 0) && (
-          <div className="flex items-center gap-1.5 mt-3 pt-3 border-t border-white/20 text-xs overflow-x-auto custom-scrollbar">
+        {((hasMembers && hasStaff) || todayCount > 0) && (
+          <div className="flex items-center gap-1 p-1 rounded-md bg-light-surface-container-low border border-light-outline-variant overflow-x-auto custom-scrollbar">
             <button
               onClick={() => setActiveTab('all')}
-              className={`px-3 py-1 rounded-full font-medium transition-all whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded font-label text-label-md transition-colors whitespace-nowrap ${
                 activeTab === 'all' 
-                  ? 'bg-white text-pink-600 shadow-xs' 
-                  : 'text-white/80 hover:text-white hover:bg-white/10'
+                  ? 'bg-light-primary text-light-on-primary' 
+                  : 'text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-lowest'
               }`}
             >
               All ({all.length})
@@ -151,22 +154,22 @@ const BirthdayCard = ({
             {todayCount > 0 && (
               <button
                 onClick={() => setActiveTab('today')}
-                className={`px-3 py-1 rounded-full font-medium transition-all whitespace-nowrap flex items-center gap-1 ${
+                className={`px-2.5 py-1 rounded font-label text-label-md transition-colors whitespace-nowrap ${
                   activeTab === 'today' 
-                    ? 'bg-white text-pink-600 shadow-xs' 
-                    : 'text-white/80 hover:text-white hover:bg-white/10'
+                    ? 'bg-light-primary text-light-on-primary' 
+                    : 'text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-lowest'
                 }`}
               >
-                🎉 Today ({todayCount})
+                Today ({todayCount})
               </button>
             )}
             {hasMembers && (
               <button
                 onClick={() => setActiveTab('members')}
-                className={`px-3 py-1 rounded-full font-medium transition-all whitespace-nowrap ${
+                className={`px-2.5 py-1 rounded font-label text-label-md transition-colors whitespace-nowrap ${
                   activeTab === 'members' 
-                    ? 'bg-white text-pink-600 shadow-xs' 
-                    : 'text-white/80 hover:text-white hover:bg-white/10'
+                    ? 'bg-light-primary text-light-on-primary' 
+                    : 'text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-lowest'
                 }`}
               >
                 Members ({members.length})
@@ -175,10 +178,10 @@ const BirthdayCard = ({
             {hasStaff && (
               <button
                 onClick={() => setActiveTab('staff')}
-                className={`px-3 py-1 rounded-full font-medium transition-all whitespace-nowrap ${
+                className={`px-2.5 py-1 rounded font-label text-label-md transition-colors whitespace-nowrap ${
                   activeTab === 'staff' 
-                    ? 'bg-white text-pink-600 shadow-xs' 
-                    : 'text-white/80 hover:text-white hover:bg-white/10'
+                    ? 'bg-light-primary text-light-on-primary' 
+                    : 'text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-lowest'
                 }`}
               >
                 Staff ({staff.length})
@@ -186,108 +189,104 @@ const BirthdayCard = ({
             )}
           </div>
         )}
-      </div>
 
-      {/* Birthday List */}
-      <div className="p-4 max-h-[500px] overflow-y-auto custom-scrollbar flex-1 space-y-3">
-        {displayList.length === 0 ? (
-          <div className="text-center py-8 text-gray-500 text-sm">
-            <p>No birthdays found in this filter.</p>
-          </div>
-        ) : (
-          displayList.map((person) => {
-            const isMember = person.type === 'member';
+        {/* Birthday List */}
+        <div className="max-h-[420px] overflow-y-auto custom-scrollbar flex-1 flex flex-col gap-3 pr-1">
+          {displayList.length === 0 ? (
+            <div className="text-center py-8 font-body text-body-sm text-light-on-surface-variant">
+              <p>No birthdays found in this filter.</p>
+            </div>
+          ) : (
+            displayList.map((person) => {
+              const isMember = person.type === 'member';
+              const cleanPhone = (person.phone || '').replace(/[^0-9]/g, '');
+              const wishText = encodeURIComponent(
+                `Happy Birthday, ${person.name}! Wishing you strength, health, and a wonderful year ahead${gymName ? ` from all of us at ${gymName}` : ''}!`
+              );
+              const wishUrl = cleanPhone
+                ? `https://wa.me/${cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone}?text=${wishText}`
+                : null;
 
-            return (
-              <div
-                key={`${person.type}-${person.id}`}
-                onClick={() => {
-                  if (isMember && onMemberClick) onMemberClick(person.id);
-                  else if (!isMember && onStaffClick) onStaffClick(person.id);
-                }}
-                className={`group relative flex flex-col gap-2 p-3 sm:p-4 rounded-xl transition-all cursor-pointer ${
-                  person.isToday
-                    ? 'bg-gradient-to-r from-pink-50 via-rose-50 to-amber-50/60 border-l-4 border-pink-500 shadow-sm ring-1 ring-pink-200/70 hover:shadow-md'
-                    : person.isTomorrow
-                    ? 'bg-gradient-to-r from-amber-50/70 to-orange-50/40 border-l-4 border-amber-400 hover:shadow-md'
-                    : 'bg-gradient-to-r from-purple-50/50 to-pink-50/40 border-l-4 border-purple-300 hover:shadow-md'
-                }`}
-              >
-                {/* Main Row */}
-                <div className="flex items-start gap-3">
-                  {/* Avatar */}
-                  <img 
-                    src={person.avatar} 
-                    alt={person.name}
-                    className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover flex-shrink-0 ${
-                      person.isToday 
-                        ? 'ring-2 ring-pink-500 ring-offset-2' 
-                        : 'ring-2 ring-pink-200'
-                    }`}
-                    onError={(e) => {
-                      e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(person.name)}&background=${isMember ? 'EC4899' : '8B5CF6'}&color=fff&size=64`;
-                    }}
-                  />
-
-                  {/* Details */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-bold text-gray-900 text-sm sm:text-base">
-                          {person.name}
-                        </span>
-                        <span className={`text-[10px] sm:text-xs px-2 py-0.5 rounded-full font-medium ${
-                          isMember 
-                            ? 'bg-pink-100 text-pink-700' 
-                            : 'bg-purple-100 text-purple-700'
-                        }`}>
-                          {isMember ? 'Member' : (person.position ? `Staff · ${person.position}` : 'Staff')}
-                        </span>
-                        {person.planName && (
-                          <span className="text-[10px] text-gray-500 bg-white/70 px-1.5 py-0.5 rounded border border-gray-200">
-                            {person.planName}
+              return (
+                <div
+                  key={`${person.type}-${person.id}`}
+                  onClick={() => {
+                    if (isMember && onMemberClick) onMemberClick(person.id);
+                    else if (!isMember && onStaffClick) onStaffClick(person.id);
+                  }}
+                  className="group flex flex-col gap-3 p-4 rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container-low/50 transition-colors cursor-pointer"
+                >
+                  {/* Main Row */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img 
+                        src={person.avatar} 
+                        alt={person.name}
+                        className="w-10 h-10 rounded-full border border-light-outline-variant object-cover shrink-0"
+                        onError={(e) => {
+                          e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(person.name)}&background=${isMember ? '0037B0' : '006A61'}&color=fff&size=64`;
+                        }}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-label text-label-lg text-light-on-surface truncate group-hover:text-light-primary transition-colors">
+                            {person.name}
                           </span>
-                        )}
-                      </div>
-
-                      {/* Birthday Status Badge */}
-                      <div>
-                        {person.isToday ? (
-                          <span className="bg-gradient-to-r from-pink-500 to-rose-500 text-white font-extrabold text-xs px-2.5 py-0.5 rounded-full shadow-xs animate-pulse flex items-center gap-1">
-                            🎂 Today! 🎉
+                          <span className={`px-2 py-0.5 rounded-full font-label text-label-md ${
+                            isMember 
+                              ? 'bg-light-surface-container-low text-light-primary' 
+                              : 'bg-light-secondary-container text-light-on-secondary-container'
+                          }`}>
+                            {isMember ? 'Member' : (person.position ? `Staff · ${person.position}` : 'Staff')}
                           </span>
-                        ) : person.isTomorrow ? (
-                          <span className="bg-amber-500 text-white font-bold text-xs px-2.5 py-0.5 rounded-full">
-                            Tomorrow
-                          </span>
-                        ) : (
-                          <span className="bg-pink-100 text-pink-700 font-semibold text-xs px-2 py-0.5 rounded-full">
-                            {person.birthdayDate} ({person.daysUntil}d)
-                          </span>
-                        )}
+                        </div>
+                        <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums mt-0.5">
+                          {person.birthdayDate}
+                          {person.isToday ? ' (Today!)' : person.isTomorrow ? ' (Tomorrow)' : ` (${person.daysUntil}d)`}
+                          {person.age ? ` · Turning ${person.age}` : ''}
+                        </p>
                       </div>
                     </div>
 
-                    {/* Sub info */}
-                    <div className="flex items-center gap-3 mt-1 text-xs text-gray-600 flex-wrap">
-                      <span className="flex items-center gap-1 text-pink-600 font-medium">
-                        <Calendar className="h-3 w-3" />
-                        {person.birthdayDate}
-                        {person.age ? ` · Turning ${person.age}` : ''}
+                    {person.isToday && (
+                      <span className="px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-md shrink-0">
+                        Today!
                       </span>
-                      {person.phone && (
-                        <span className="flex items-center gap-1">
-                          <Phone className="h-3 w-3 text-gray-400" />
-                          {person.phone}
-                        </span>
+                    )}
+                  </div>
+
+                  {/* Phone + Send Wish Footer */}
+                  {(person.phone || wishUrl) && (
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-light-outline-variant">
+                      <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                        {person.phone || ''}
+                      </span>
+                      {wishUrl && (
+                        <a
+                          href={wishUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-md transition-colors"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          Send Wish
+                        </a>
                       )}
                     </div>
-                  </div>
+                  )}
                 </div>
-              </div>
-            );
-          })
-        )}
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Footer note */}
+      <div className="pt-3 border-t border-light-outline-variant">
+        <p className="font-body text-body-sm text-light-on-surface-variant">
+          Automated WhatsApp wishes can be triggered from member profiles.
+        </p>
       </div>
     </div>
   );

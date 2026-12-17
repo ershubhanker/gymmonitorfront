@@ -1294,643 +1294,298 @@ const Dashboard = () => {
   }
 
   // ─── RENDER DASHBOARD ─────────────────────────────────────────────────────
-  const renderDashboard = () => (
-    <div className="space-y-4">
-      {/* Welcome Header */}
-      <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 rounded-xl p-4 sm:p-5 text-white shadow-md">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2 flex-wrap">
-              Welcome back, {user?.full_name || 'Admin'}! 👋
-              <span className="bg-yellow-400 text-yellow-900 text-[11px] px-2.5 py-0.5 rounded-full font-semibold ml-1">
-                {user?.role === 'gym_owner' ? 'GYM OWNER' : user?.role?.toUpperCase()}
-              </span>
-            </h1>
-            <p className="text-blue-100 mt-0.5 text-sm sm:text-base">Here's what's happening at your gym today.</p>
-          </div>
-        </div>
-        
-        <div className="flex flex-wrap gap-2 mt-3.5">
-          <div className="bg-white/10 backdrop-blur-sm rounded-full px-3 py-1 text-xs flex items-center gap-1.5">
-            <Calendar className="h-3.5 w-3.5" />
-            {new Date().toLocaleDateString('en-IN', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
-          </div>
-          
-          {canSeeAttendance && (
-            <div className="bg-white/10 backdrop-blur-sm rounded-full px-3 py-1 text-xs flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5" />
-              {formatNumberMasked(stats.todayCheckins, 'todayCheckins')} check-ins today
-            </div>
-          )}
-          
-          {canSeeLeads && followupsCount > 0 && (
-            <button
-              onClick={() => {
-                const el = document.getElementById('followup-card-section');
-                if (el) {
-                  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  el.classList.add('ring-2', 'ring-purple-400', 'ring-offset-2');
-                  setTimeout(() => {
-                    el.classList.remove('ring-2', 'ring-purple-400', 'ring-offset-2');
-                  }, 2000);
-                }
-              }}
-              title="Click to view follow-ups today"
-              className="bg-white/15 hover:bg-white/25 active:scale-95 transition-all backdrop-blur-sm rounded-full px-3 py-1 text-xs flex items-center gap-1.5 animate-pulse cursor-pointer border border-white/25 hover:border-white/50 shadow-xs"
-            >
-              <Calendar className="h-3.5 w-3.5" />
-              <span>{followupsCount} follow-up{followupsCount !== 1 ? 's' : ''} today</span>
-              <span className="text-[10px] bg-white/20 px-1.5 py-0.2 rounded-full font-medium ml-0.5">↓ View</span>
-            </button>
-          )}
-        </div>
-      </div>
-  
-      {/* Row 1: Key Stats Cards - Members & Total Balance */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {canViewMemberStats && (
-          <div className="bg-white rounded-xl shadow-sm hover:shadow-md p-4 transition-all duration-200 border-l-4 border-blue-500">
-            <div className="flex items-center justify-between mb-2">
-              <div className="bg-blue-100 p-2 rounded-lg">
-                <Users className="h-4.5 w-4.5 text-blue-600" />
-              </div>
-              <span className="text-xs font-semibold text-green-700 bg-green-100 px-2 py-0.5 rounded-full">
-                {stats.totalMembers > 0 ? ((stats.activeMembers / stats.totalMembers) * 100).toFixed(1) : 0}% active
-              </span>
-            </div>
-            <h3 className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Total Members</h3>
-            {/* Total Members - ALWAYS visible (never hidden) */}
-            <p className="text-2xl sm:text-3xl font-bold text-gray-900 mt-0.5">{formatNumberMasked(stats.totalMembers, 'totalMembers')}</p>
-            <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-gray-100">
-              <span className="text-green-600 flex items-center text-xs">
-                <UserCheck className="h-3.5 w-3.5 mr-1" />
-                {formatNumberMasked(stats.activeMembers, 'activeMembers')} active
-              </span>
-              <span className="text-gray-500 flex items-center text-xs">
-                <UserMinus className="h-3.5 w-3.5 mr-1" />
-                {formatNumberMasked(stats.inactiveMembers, 'inactiveMembers')} inactive
-              </span>
-            </div>
-          </div>
-        )}
+  const renderDashboard = () => {
+    const maleCount = stats.membersByGender?.male || 0;
+    const femaleCount = stats.membersByGender?.female || 0;
+    const otherCount = stats.membersByGender?.other || 0;
+    const genderSum = maleCount + femaleCount + otherCount;
+    const genderDenom = genderSum > 0 ? genderSum : (stats.totalMembers || 0);
+    const activePct = stats.totalMembers > 0 ? ((stats.activeMembers / stats.totalMembers) * 100).toFixed(1) : '0.0';
 
-        {canViewMemberStats && (
-          <div className="bg-white rounded-xl shadow-sm hover:shadow-md p-4 transition-all duration-200 border-l-4 border-green-500">
-            <div className="flex items-center justify-between mb-2">
-              <div className="bg-green-100 p-2 rounded-lg">
-                <UserPlus className="h-4.5 w-4.5 text-green-600" />
-              </div>
-              <span className="text-xs font-semibold text-green-700 bg-green-100 px-2 py-0.5 rounded-full">
-                +{formatNumberMasked(stats.newMembersThisMonth, 'newMembersThisMonth')} new
-              </span>
-            </div>
-            <h3 className="text-gray-500 text-xs font-semibold uppercase tracking-wider">New Members</h3>
-            {/* New Members - ALWAYS visible (never hidden) */}
-            <p className="text-2xl sm:text-3xl font-bold text-gray-900 mt-0.5">{formatNumberMasked(stats.newMembersThisMonth, 'newMembersThisMonth')}</p>
-            <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-gray-100">
-              <span className="text-gray-600 flex items-center text-xs">
-                <Calendar className="h-3.5 w-3.5 mr-1" />
-                This month
-              </span>
-              <span className="text-blue-600 font-medium text-xs flex items-center">
-                <Flame className="h-3.5 w-3.5 mr-1" />
-                {formatNumberMasked(stats.expiringThisMonth, 'expiringThisMonth')} expiring
-              </span>
-            </div>
-          </div>
-        )}
-
-        {canViewBalanceStats && (
-          <div 
-            className="bg-white rounded-xl shadow-sm hover:shadow-md p-4 transition-all duration-200 border-l-4 border-amber-500 cursor-pointer group"
-            onClick={() => setActiveTab('balance')}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <div className="bg-amber-100 p-2 rounded-lg group-hover:bg-amber-200 transition-colors">
-                <Wallet className="h-4.5 w-4.5 text-amber-600" />
-              </div>
-              <span className="text-xs font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                {formatNumberMasked(stats.membersWithBalance, 'membersWithBalance')} members
-              </span>
-            </div>
-            <h3 className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Total Balance Due</h3>
-            <p className="text-2xl sm:text-3xl font-bold text-amber-600 mt-0.5">{formatCurrencyMasked(stats.totalBalanceDue, 'totalBalanceDue')}</p>
-            <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-gray-100">
-              <span className="text-red-600 font-medium text-xs flex items-center">
-                <AlertCircle className="h-3.5 w-3.5 mr-1" />
-                {formatNumberMasked(stats.overdueCount, 'overdueCount')} overdue
-              </span>
-              <span className="text-blue-600 font-medium text-xs flex items-center">
-                <Calendar className="h-3.5 w-3.5 mr-1" />
-                {formatNumberMasked(stats.upcomingPayments, 'upcomingPayments')} upcoming
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
-  
-      {/* Balance Overview Cards */}
-      {canViewBalanceStats && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div 
-            className="bg-gradient-to-r from-orange-500 to-red-600 rounded-xl shadow-sm hover:shadow-md p-4 transition-all duration-200 cursor-pointer"
-            onClick={() => setActiveTab('balance')}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-white/80 text-xs font-semibold uppercase tracking-wider">Members with Balance</p>
-                {/* membersWithBalance - ALWAYS visible */}
-                <p className="text-2xl sm:text-3xl font-bold text-white mt-0.5">{formatNumberMasked(stats.membersWithBalance, 'membersWithBalance')}</p>
-              </div>
-              <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
-                <Users className="h-5 w-5 text-white" />
-              </div>
-            </div>
-            <div className="mt-2 flex items-center gap-1.5 text-white/80 text-xs">
-              <AlertCircle className="h-3.5 w-3.5" />
-              <span>Need to collect payment</span>
-            </div>
-          </div>
-  
-          <div 
-            className="bg-gradient-to-r from-red-500 to-pink-600 rounded-xl shadow-sm hover:shadow-md p-4 transition-all duration-200 cursor-pointer"
-            onClick={() => setActiveTab('balance')}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-white/80 text-xs font-semibold uppercase tracking-wider">Overdue Payments</p>
-                <p className="text-2xl sm:text-3xl font-bold text-white mt-0.5">{formatNumberMasked(stats.overdueCount, 'overdueCount')}</p>
-              </div>
-              <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
-                <AlertCircle className="h-5 w-5 text-white" />
-              </div>
-            </div>
-            <div className="mt-2 flex items-center gap-1.5 text-white/80 text-xs">
-              <span>Past due date</span>
-            </div>
-          </div>
-  
-          <div 
-            className="bg-gradient-to-r from-green-500 to-emerald-600 rounded-xl shadow-sm hover:shadow-md p-4 transition-all duration-200 cursor-pointer"
-            onClick={() => setActiveTab('balance')}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-white/80 text-xs font-semibold uppercase tracking-wider">Upcoming Payments</p>
-                <p className="text-2xl sm:text-3xl font-bold text-white mt-0.5">{formatNumberMasked(stats.upcomingPayments, 'upcomingPayments')}</p>
-              </div>
-              <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
-                <Calendar className="h-5 w-5 text-white" />
-              </div>
-            </div>
-            <div className="mt-2 flex items-center gap-1.5 text-white/80 text-xs">
-              <span>Due in next 7 days</span>
-            </div>
-          </div>
-        </div>
-      )}
-  
-      {/* Row 3: Expense and Profit Cards */}
-      {canViewExpenseStats && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div className="bg-white rounded-xl shadow-sm hover:shadow-md p-4 transition-all duration-200 border-l-4 border-red-500">
-            <div className="flex items-center justify-between mb-2">
-              <div className="bg-red-100 p-2 rounded-lg">
-                <Wallet className="h-4.5 w-4.5 text-red-600" />
-              </div>
-              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                stats.expenseGrowth <= 0 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-              }`}>
-                {stats.expenseGrowth <= 0 ? '↓' : '↑'} {Math.abs(stats.expenseGrowth || 0)}%
-              </span>
-            </div>
-            <h3 className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Monthly Expenses</h3>
-            <p className="text-2xl sm:text-3xl font-bold text-gray-900 mt-0.5">{formatCurrencyMasked(stats.monthlyExpenses, 'monthlyExpenses')}</p>
-            <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-gray-100">
-              <span className="text-gray-600 flex items-center text-xs">
-                <Calendar className="h-3.5 w-3.5 mr-1" />
-                This month
-              </span>
-              <span className="text-red-600 font-medium text-xs flex items-center">
-                <TrendingDown className="h-3.5 w-3.5 mr-1" />
-                Total: {formatCurrencyMasked(stats.totalExpenses, 'totalExpenses')}
-              </span>
-            </div>
-          </div>
-
-          {(canViewExpenseStats && canViewRevenueStats) && (
-            <div className="bg-white rounded-xl shadow-sm hover:shadow-md p-4 transition-all duration-200 border-l-4 border-emerald-500">
-              <div className="flex items-center justify-between mb-2">
-                <div className="bg-emerald-100 p-2 rounded-lg">
-                  <TrendingUp className="h-4.5 w-4.5 text-emerald-600" />
-                </div>
-                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                  stats.profitMargin >= 0 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                }`}>
-                  {stats.profitMargin >= 0 ? '↑' : '↓'} {Math.abs(stats.profitMargin || 0)}% margin
-                </span>
-              </div>
-              <h3 className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Net Profit</h3>
-              <p className="text-2xl sm:text-3xl font-bold text-emerald-600 mt-0.5">{formatCurrencyMasked(stats.netProfit, 'netProfit')}</p>
-              <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-gray-100">
-                <span className="text-gray-600 flex items-center text-xs truncate mr-1">
-                  Rev: {formatCurrencyMasked(stats.monthlyRevenue, 'monthlyRevenue')}
-                </span>
-                <span className="text-emerald-600 font-medium text-xs flex items-center whitespace-nowrap">
-                  <CheckCircle className="h-3.5 w-3.5 mr-1" />
-                  Profit: {hideValues ? '**' : stats.profitMargin || 0}%
-                </span>
-              </div>
-            </div>
-          )}
-  
-          <div className="bg-white rounded-xl shadow-sm hover:shadow-md p-4 transition-all duration-200 border-l-4 border-cyan-500">
-            <div className="flex items-center justify-between mb-2">
-              <div className="bg-cyan-100 p-2 rounded-lg">
-                <BarChart3 className="h-4.5 w-4.5 text-cyan-600" />
-              </div>
-              <span className="text-xs font-semibold text-cyan-700 bg-cyan-100 px-2 py-0.5 rounded-full">
-                {Object.keys(stats.expenseByCategory).length} categories
-              </span>
-            </div>
-            <h3 className="text-gray-500 text-xs font-semibold uppercase tracking-wider">Top Expense</h3>
-            <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-0.5 truncate">
-              {Object.entries(stats.expenseByCategory).sort(([,a], [,b]) => b - a)[0]?.[0] || 'None'}
-            </p>
-            <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-gray-100">
-              <span className="text-gray-600 flex items-center text-xs">
-                <Wallet className="h-3.5 w-3.5 mr-1" />
-                {Object.entries(stats.expenseByCategory).sort(([,a], [,b]) => b - a)[0]?.[1] 
-                  ? formatCurrencyMasked(Object.entries(stats.expenseByCategory).sort(([,a], [,b]) => b - a)[0][1], 'expenseTop') 
-                  : '₹0'}
-              </span>
-              <button 
-                onClick={() => setActiveTab('expenses')}
-                className="text-blue-600 hover:text-blue-700 text-xs font-medium flex items-center gap-0.5"
-              >
-                Details →
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-  
-      {/* Row 4: Member Demographics and Expiring Memberships */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {canViewMemberStats && (
-          <div className="bg-white rounded-xl shadow-sm hover:shadow-md p-4 lg:col-span-1 transition-all">
-            <div className="flex items-center justify-between mb-3.5">
-              <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
-                <div className="bg-blue-100 p-1.5 rounded-md">
-                  <Users className="h-4 w-4 text-blue-600" />
-                </div>
-                Demographics
-              </h3>
-              <span className="text-xs bg-gray-100 text-gray-600 px-2.5 py-0.5 rounded-full font-medium">
-                {formatNumberMasked(stats.totalMembers, 'totalMembers')} total
-              </span>
-            </div>
-            
-            <div className="space-y-3">
-              <div>
-                <div className="flex justify-between text-xs mb-1.5">
-                  <span className="text-gray-600 font-medium">Male</span>
-                  <span className="font-semibold text-blue-600">{formatNumberMasked(stats.membersByGender?.male, 'membersByGender')}</span>
-                </div>
-                <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                  <div 
-                    className="bg-gradient-to-r from-blue-500 to-blue-600 rounded-full h-2 transition-all duration-500" 
-                    style={{ width: `${stats.totalMembers > 0 ? ((stats.membersByGender?.male || 0) / stats.totalMembers) * 100 : 0}%` }}
-                  />
-                </div>
-              </div>
-              
-              <div>
-                <div className="flex justify-between text-xs mb-1.5">
-                  <span className="text-gray-600 font-medium">Female</span>
-                  <span className="font-semibold text-pink-600">{formatNumberMasked(stats.membersByGender?.female, 'membersByGender')}</span>
-                </div>
-                <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                  <div 
-                    className="bg-gradient-to-r from-pink-500 to-pink-600 rounded-full h-2 transition-all duration-500" 
-                    style={{ width: `${stats.totalMembers > 0 ? ((stats.membersByGender?.female || 0) / stats.totalMembers) * 100 : 0}%` }}
-                  />
-                </div>
-              </div>
-              
-              <div>
-                <div className="flex justify-between text-xs mb-1.5">
-                  <span className="text-gray-600 font-medium">Other</span>
-                  <span className="font-semibold text-purple-600">{formatNumberMasked(stats.membersByGender?.other, 'membersByGender')}</span>
-                </div>
-                <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                  <div 
-                    className="bg-gradient-to-r from-purple-500 to-purple-600 rounded-full h-2 transition-all duration-500" 
-                    style={{ width: `${stats.totalMembers > 0 ? ((stats.membersByGender?.other || 0) / stats.totalMembers) * 100 : 0}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-            
-            <div className="mt-4 pt-3 border-t border-gray-100">
-              <h4 className="text-xs font-semibold text-gray-700 mb-2 flex items-center gap-1.5">
-                <Award className="h-3.5 w-3.5 text-yellow-500" />
-                Top Membership Plans
-              </h4>
-              <div className="space-y-1.5">
-                {Object.entries(stats.membershipDistribution)
-                  .sort(([,a], [,b]) => b - a)
-                  .slice(0, 3)
-                  .map(([plan, count]) => (
-                  <div key={plan} className="flex items-center justify-between p-1.5 bg-gray-50 rounded-lg text-xs">
-                    <span className="text-gray-700 font-medium truncate max-w-[150px]">{plan}</span>
-                    <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-semibold">
-                      {formatNumberMasked(count)}
-                    </span>
-                  </div>
-                ))}
-                {Object.keys(stats.membershipDistribution).length === 0 && (
-                  <p className="text-gray-400 text-xs text-center py-1">No plans assigned yet</p>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-  
-        {canViewMemberStats && (
-          <ExpiringMembersCard 
-            gymName={user?.gym_name || user?.gymName || ''}
-            initialMembers={stats.expiringMembers || []}
-            onMemberClick={(memberId) => {
-              setSelectedMemberId(null);
-              setTimeout(() => {
-                setSelectedMemberId(memberId);
-                setActiveTab('members');
-              }, 0);
-            }}
-            onViewAllClick={() => {
-              setActiveTab('members');
-            }}
-          />
-        )}
-      </div>
-  
-      {/* Row 5: Members with Balance & Recent Leads */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {canViewBalanceStats && (
-          <div className="bg-white rounded-xl shadow-sm hover:shadow-md overflow-hidden transition-all">
-            <div className="bg-gradient-to-r from-red-500 to-orange-500 px-4 py-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="bg-white/20 p-1.5 rounded-md">
-                    <Wallet className="h-4 w-4 text-white" />
-                  </div>
-                  <h3 className="text-base font-bold text-white">Members with Balance</h3>
-                </div>
-                <button 
-                  onClick={() => setActiveTab('balance')}
-                  className="text-white/90 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors"
-                >
-                  View All
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <p className="text-white/80 text-xs mt-0.5">
-                {formatNumberMasked(stats.membersWithBalance, 'membersWithBalance')} members with due • Total: {formatCurrencyMasked(stats.totalBalanceDue, 'totalBalanceDue')}
-              </p>
-            </div>
-            
-            <div className="p-3 max-h-[320px] overflow-y-auto custom-scrollbar">
-              {membersWithBalanceList.length > 0 ? (
-                <div className="space-y-2">
-                  {membersWithBalanceList.map((member) => (
-                    <div 
-                      key={member.id} 
-                      className="group relative flex items-center gap-3 p-2.5 rounded-lg hover:bg-red-50 transition-all border border-transparent hover:border-red-200"
-                    >
-                      <img 
-                        src={member.avatar} 
-                        alt={member.name} 
-                        className="w-9 h-9 rounded-full ring-2 ring-red-200 object-cover flex-shrink-0"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <p className="font-semibold text-sm text-gray-900 truncate">{member.name}</p>
-                          <span className="text-sm font-bold text-red-600">{formatCurrencyMasked(member.balanceDue, 'balanceDue')}</span>
-                        </div>
-                        <div className="flex items-center gap-2.5 mt-0.5 text-[11px] text-gray-500">
-                          <span className="flex items-center gap-1">
-                            <Phone className="h-3 w-3" />
-                            {member.phone || 'No phone'}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Dumbbell className="h-3 w-3" />
-                            {member.planName}
-                          </span>
-                        </div>
-                        {member.daysOverdue > 0 && (
-                          <div className="mt-1">
-                            <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.2 rounded-full flex items-center gap-1 w-fit font-medium">
-                              <AlertTriangle className="h-3 w-3" />
-                              Overdue by {member.daysOverdue}d
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <button 
-                        onClick={() => {
-                          setActiveTab('balance');
-                          toast.success(`Viewing balance details for ${member.name}`);
-                        }}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity bg-gradient-to-r from-red-500 to-orange-500 text-white px-2.5 py-1 rounded-md text-xs font-medium hover:shadow-md flex-shrink-0"
-                      >
-                        Collect
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-8">
-                  <div className="inline-flex items-center justify-center w-12 h-12 bg-green-100 rounded-full mb-2">
-                    <CheckCircle className="h-6 w-6 text-green-600" />
-                  </div>
-                  <p className="text-gray-900 font-medium text-sm">All caught up! 🎉</p>
-                  <p className="text-gray-500 text-xs">No members with outstanding balance</p>
-                </div>
-              )}
-            </div>
-            
-            {membersWithBalanceList.length > 0 && (
-              <div className="border-t border-gray-100 px-3 py-2 bg-gray-50">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-600">Total Outstanding:</span>
-                  <span className="font-bold text-red-600">{formatCurrencyMasked(stats.totalBalanceDue, 'totalBalanceDue')}</span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-  
-        {canViewLeadStats && (
-          <div className="bg-white rounded-xl shadow-sm hover:shadow-md overflow-hidden transition-all">
-            <div className="bg-gradient-to-r from-purple-500 to-pink-500 px-4 py-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="bg-white/20 p-1.5 rounded-md">
-                    <Target className="h-4 w-4 text-white" />
-                  </div>
-                  <h3 className="text-base font-bold text-white">Recent Leads</h3>
-                </div>
-                <button 
-                  onClick={() => setActiveTab('leads')}
-                  className="text-white/90 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors"
-                >
-                  View All
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <p className="text-white/80 text-xs mt-0.5">
-                Track and manage incoming gym inquiries
-              </p>
-            </div>
-            
-            <div className="p-3 max-h-[320px] overflow-y-auto custom-scrollbar">
-              {recentLeads.length > 0 ? (
-                <div className="space-y-2">
-                  {recentLeads.map((lead) => (
-                    <div 
-                      key={lead.id} 
-                      className="group relative flex items-center gap-3 p-2.5 rounded-lg hover:bg-purple-50 transition-all border border-transparent hover:border-purple-200 cursor-pointer"
-                      onClick={() => {
-                        setActiveTab('leads');
-                        setSelectedLeadId(lead.id);
-                        toast.success(`Viewing lead: ${lead.name}`);
-                      }}
-                    >
-                      <img 
-                        src={lead.avatar} 
-                        alt={lead.name} 
-                        className="w-9 h-9 rounded-full ring-2 ring-purple-200 object-cover flex-shrink-0"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <p className="font-semibold text-sm text-gray-900 truncate">{lead.name}</p>
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${getLeadQualityColor(lead.leadQuality)}`}>
-                            {lead.leadQuality === 'hot' ? '🔥 Hot' : lead.leadQuality === 'warm' ? '☀️ Warm' : '❄️ Cold'}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2.5 mt-0.5 text-[11px] text-gray-500">
-                          <span className="flex items-center gap-1">
-                            <Phone className="h-3 w-3" />
-                            {lead.phone}
-                          </span>
-                          {lead.email && (
-                            <span className="flex items-center gap-1 truncate max-w-[140px]">
-                              <MailIcon className="h-3 w-3" />
-                              {lead.email}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${getLeadStatusColor(lead.status)}`}>
-                            {getLeadStatusLabel(lead.status)}
-                          </span>
-                          <span className="text-[10px] text-gray-400 flex items-center gap-1">
-                            <Clock className="h-3 w-3" />
-                            {new Date(lead.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                          </span>
-                        </div>
-                      </div>
-                      <ChevronRight className="h-4 w-4 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-8">
-                  <div className="inline-flex items-center justify-center w-12 h-12 bg-purple-100 rounded-full mb-2">
-                    <Target className="h-6 w-6 text-purple-600" />
-                  </div>
-                  <p className="text-gray-900 font-medium text-sm">No leads yet</p>
-                  <p className="text-gray-500 text-xs">Start tracking your first lead</p>
-                  <button 
-                    onClick={() => setActiveTab('leads')}
-                    className="mt-3 inline-flex items-center gap-1.5 bg-gradient-to-r from-purple-500 to-pink-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium hover:shadow-md transition-all"
-                  >
-                    <UserPlus className="h-3.5 w-3.5" />
-                    Add Lead
-                  </button>
-                </div>
-              )}
-            </div>
-            
-            {recentLeads.length > 0 && (
-              <div className="border-t border-gray-100 px-3 py-2 bg-gray-50 flex items-center justify-between text-xs">
-                <span className="text-gray-600">New leads need attention</span>
-                <button 
-                  onClick={() => setActiveTab('leads')}
-                  className="text-purple-600 hover:text-purple-700 font-medium flex items-center gap-0.5"
-                >
-                  Manage Leads
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-  
-      {/* Row 6: Today's Follow-up, Done Follow-ups & Birthday Section */}
-      {(canViewLeadStats || canViewBirthdays) && (
-        <div 
-          id="followup-birthday-section" 
-          className={`grid grid-cols-1 ${
-            canViewLeadStats && canViewBirthdays 
-              ? 'lg:grid-cols-2 xl:grid-cols-3' 
-              : canViewLeadStats 
-                ? 'lg:grid-cols-2' 
-                : 'lg:grid-cols-1'
-          } gap-4 items-stretch transition-all duration-300`}
+    return (
+      <div className="flex flex-col gap-6 font-body">
+        {/* Executive Welcome & Daily Pulse Banner */}
+        <section
+          aria-label="Daily overview"
+          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4"
         >
-          {/* Today's Follow-ups Card */}
-          {canViewLeadStats && (
-            <FollowUpCard 
-              onFollowUpClick={(lead) => {
-                if (lead && lead.viewAll) {
-                  setActiveTab('leads');
-                } else if (lead && lead.id) {
-                  setActiveTab('leads');
-                  setSelectedLeadId(lead.id);
-                }
-              }}
-              onRefresh={() => {
-                refreshDashboard();
-              }}
-            />
-          )}
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-headline text-headline-lg text-light-on-surface">
+                Welcome back, {user?.full_name || 'Admin'}
+              </h2>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container-low text-light-primary font-label text-label-sm uppercase">
+                {user?.role === 'gym_owner' ? 'Gym Owner' : user?.role?.replace('_', ' ')?.toUpperCase()}
+              </span>
+            </div>
+            <p className="font-body text-body-md text-light-on-surface-variant">
+              Here's what's happening at your gym today ·{' '}
+              <span className="tabular-nums">
+                {new Date().toLocaleDateString('en-IN', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
+              </span>
+            </p>
+          </div>
 
-          {/* Done Follow-ups Card (Completed Today) */}
-          {canViewLeadStats && (
-            <DoneFollowUpCard 
-              onFollowUpClick={(lead) => {
-                if (lead && lead.viewAll) {
-                  setActiveTab('leads');
-                } else if (lead && lead.id) {
-                  setActiveTab('leads');
-                  setSelectedLeadId(lead.id);
-                }
-              }}
-              onRefresh={() => {
-                refreshDashboard();
-              }}
-            />
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {canSeeAttendance && (
+              <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface">
+                <UserCheck className="h-4 w-4 text-light-secondary shrink-0" />
+                <span className="font-label text-label-md tabular-nums">
+                  {formatNumberMasked(stats.todayCheckins, 'todayCheckins')} check-ins today
+                </span>
+              </div>
+            )}
 
-          {/* Birthday Card */}
-          {canViewBirthdays && (
-            <div className={canViewLeadStats ? 'col-span-1 lg:col-span-2 xl:col-span-1' : 'col-span-1'}>
-              <BirthdayCard 
-                birthdays={stats.upcomingBirthdays}
+            {canSeeLeads && followupsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById('followup-card-section');
+                  if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el.classList.add('ring-2', 'ring-light-primary', 'ring-offset-2');
+                    setTimeout(() => {
+                      el.classList.remove('ring-2', 'ring-light-primary', 'ring-offset-2');
+                    }, 1800);
+                  }
+                }}
+                title="Click to view follow-ups today"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors cursor-pointer"
+              >
+                <Calendar className="h-4 w-4 shrink-0" />
+                <span className="font-label text-label-md tabular-nums">
+                  {followupsCount} follow-up{followupsCount !== 1 ? 's' : ''} today
+                </span>
+                <span className="text-xs ml-0.5">↓</span>
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* Single-Line Compact KPI Strip (5 Columns on lg+) */}
+        {(canViewMemberStats || canViewBalanceStats || canViewExpenseStats) && (
+          <section
+            aria-label="Core performance metrics"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-stretch"
+          >
+            {/* 1. Total Members */}
+            {canViewMemberStats && (
+              <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col justify-between gap-2">
+                <header className="flex items-center justify-between gap-1">
+                  <span className="font-label text-label-sm text-light-on-surface-variant uppercase">Total Members</span>
+                  <Users className="h-4 w-4 text-light-primary shrink-0" />
+                </header>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-headline text-headline-md text-light-on-surface tabular-nums">
+                    {formatNumberMasked(stats.totalMembers, 'totalMembers')}
+                  </p>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm tabular-nums shrink-0">
+                    {activePct}%
+                  </span>
+                </div>
+                <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                  {formatNumberMasked(stats.activeMembers, 'activeMembers')} active · {formatNumberMasked(stats.inactiveMembers, 'inactiveMembers')} off
+                </p>
+              </article>
+            )}
+
+            {/* 2. New Members */}
+            {canViewMemberStats && (
+              <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col justify-between gap-2">
+                <header className="flex items-center justify-between gap-1">
+                  <span className="font-label text-label-sm text-light-on-surface-variant uppercase">New Members</span>
+                  <UserPlus className="h-4 w-4 text-light-secondary shrink-0" />
+                </header>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-headline text-headline-md text-light-on-surface tabular-nums">
+                    {formatNumberMasked(stats.newMembersThisMonth, 'newMembersThisMonth')}
+                  </p>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm tabular-nums shrink-0">
+                    +{formatNumberMasked(stats.newMembersThisMonth, 'newMembersThisMonth')} new
+                  </span>
+                </div>
+                <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                  This month · {formatNumberMasked(stats.expiringThisMonth, 'expiringThisMonth')} expiring
+                </p>
+              </article>
+            )}
+
+            {/* 3. Balance Due */}
+            {canViewBalanceStats && (
+              <article
+                onClick={() => setActiveTab('balance')}
+                className="h-full bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary rounded-md p-4 flex flex-col justify-between gap-2 cursor-pointer transition-colors"
+              >
+                <header className="flex items-center justify-between gap-1">
+                  <span className="font-label text-label-sm text-light-on-surface-variant uppercase">Balance Due</span>
+                  <Wallet className="h-4 w-4 text-warning shrink-0" />
+                </header>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-headline text-headline-md text-warning tabular-nums">
+                    {formatCurrencyMasked(stats.totalBalanceDue, 'totalBalanceDue')}
+                  </p>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm tabular-nums shrink-0">
+                    {formatNumberMasked(stats.membersWithBalance, 'membersWithBalance')} due
+                  </span>
+                </div>
+                <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                  {formatNumberMasked(stats.overdueCount, 'overdueCount')} overdue · {formatNumberMasked(stats.upcomingPayments, 'upcomingPayments')} upcoming
+                </p>
+              </article>
+            )}
+
+            {/* 4. Monthly Expenses */}
+            {canViewExpenseStats && (
+              <article
+                onClick={() => setActiveTab('expenses')}
+                className="h-full bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary rounded-md p-4 flex flex-col justify-between gap-2 cursor-pointer transition-colors"
+              >
+                <header className="flex items-center justify-between gap-1">
+                  <span className="font-label text-label-sm text-light-on-surface-variant uppercase">Monthly Expenses</span>
+                  <TrendingDown className="h-4 w-4 text-light-error shrink-0" />
+                </header>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-headline text-headline-md text-light-on-surface tabular-nums">
+                    {formatCurrencyMasked(stats.monthlyExpenses, 'monthlyExpenses')}
+                  </p>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full font-label text-label-sm tabular-nums shrink-0 ${
+                    (stats.expenseGrowth || 0) <= 0
+                      ? 'bg-success-container text-on-success-container'
+                      : 'bg-light-error-container text-light-on-error-container'
+                  }`}>
+                    {(stats.expenseGrowth || 0) <= 0 ? '↓' : '↑'} {Math.abs(stats.expenseGrowth || 0)}%
+                  </span>
+                </div>
+                <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                  Total: {formatCurrencyMasked(stats.totalExpenses, 'totalExpenses')}
+                </p>
+              </article>
+            )}
+
+            {/* 5. Members with Due */}
+            {canViewBalanceStats && (
+              <article
+                onClick={() => setActiveTab('balance')}
+                className="h-full bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary rounded-md p-4 flex flex-col justify-between gap-2 cursor-pointer transition-colors"
+              >
+                <header className="flex items-center justify-between gap-1">
+                  <span className="font-label text-label-sm text-light-on-surface-variant uppercase">Members w/ Due</span>
+                  <IndianRupee className="h-4 w-4 text-warning shrink-0" />
+                </header>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-headline text-headline-md text-light-on-surface tabular-nums">
+                    {formatNumberMasked(stats.membersWithBalance, 'membersWithBalance')}
+                  </p>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm shrink-0">
+                    Collect
+                  </span>
+                </div>
+                <p className="font-body text-body-sm text-warning">Need to collect payment</p>
+              </article>
+            )}
+          </section>
+        )}
+
+        {/* Middle Row: Demographics (4 cols) + Membership Expiry (8 cols) */}
+        {canViewMemberStats && (
+          <section
+            aria-label="Demographics and membership expiry"
+            className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch"
+          >
+            {/* Demographics & Top Plans */}
+            <article className="xl:col-span-4 h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-5">
+              <div className="flex flex-col gap-4">
+                <header className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-light-surface-container-low text-light-primary shrink-0">
+                      <Users className="h-4 w-4" />
+                    </span>
+                    <h2 className="font-title text-title-md text-light-on-surface">Demographics</h2>
+                  </div>
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md tabular-nums">
+                    {formatNumberMasked(stats.totalMembers, 'totalMembers')} total
+                  </span>
+                </header>
+
+                {/* Gender Breakdown */}
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-body text-body-md text-light-on-surface">Male</span>
+                      <span className="font-mono text-mono-md text-light-primary tabular-nums">
+                        {formatNumberMasked(maleCount, 'membersByGender')}
+                      </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-light-surface-container-low overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-light-primary transition-all duration-500"
+                        style={{ width: `${genderDenom > 0 ? Math.min(100, (maleCount / genderDenom) * 100) : 0}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-body text-body-md text-light-on-surface">Female</span>
+                      <span className="font-mono text-mono-md text-light-secondary tabular-nums">
+                        {formatNumberMasked(femaleCount, 'membersByGender')}
+                      </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-light-surface-container-low overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-light-secondary transition-all duration-500"
+                        style={{ width: `${genderDenom > 0 ? Math.min(100, (femaleCount / genderDenom) * 100) : 0}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-body text-body-md text-light-on-surface">Other</span>
+                      <span className="font-mono text-mono-md text-light-on-surface-variant tabular-nums">
+                        {formatNumberMasked(otherCount, 'membersByGender')}
+                      </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-light-surface-container-low overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-light-outline transition-all duration-500"
+                        style={{ width: `${genderDenom > 0 ? Math.min(100, (otherCount / genderDenom) * 100) : 0}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Top Membership Plans */}
+              <div className="pt-4 border-t border-light-outline-variant flex flex-col gap-3">
+                <div className="flex items-center gap-2">
+                  <Award className="h-4 w-4 text-warning shrink-0" />
+                  <h3 className="font-title text-title-md text-light-on-surface">Top Membership Plans</h3>
+                </div>
+                <div className="flex flex-col gap-2">
+                  {Object.entries(stats.membershipDistribution || {})
+                    .sort(([, a], [, b]) => b - a)
+                    .slice(0, 3)
+                    .map(([plan, count]) => (
+                      <div key={plan} className="flex items-center justify-between px-3 py-2 rounded bg-light-surface-container-low">
+                        <span className="font-body text-body-md text-light-on-surface truncate max-w-[170px]">{plan}</span>
+                        <span className="font-mono text-mono-sm px-2 py-0.5 rounded-full bg-light-surface-container-lowest text-light-primary tabular-nums">
+                          {formatNumberMasked(count)}
+                        </span>
+                      </div>
+                    ))}
+                  {Object.keys(stats.membershipDistribution || {}).length === 0 && (
+                    <p className="font-body text-body-sm text-light-on-surface-variant text-center py-2">No plans assigned yet</p>
+                  )}
+                </div>
+              </div>
+            </article>
+
+            {/* Membership Expiry */}
+            <div className="xl:col-span-8 h-full">
+              <ExpiringMembersCard
                 gymName={user?.gym_name || user?.gymName || ''}
+                initialMembers={stats.expiringMembers || []}
                 onMemberClick={(memberId) => {
                   setSelectedMemberId(null);
                   setTimeout(() => {
@@ -1938,168 +1593,440 @@ const Dashboard = () => {
                     setActiveTab('members');
                   }, 0);
                 }}
-                onStaffClick={() => {
-                  setActiveTab('staff');
+                onViewAllClick={() => {
+                  setActiveTab('members');
+                }}
+              />
+            </div>
+          </section>
+        )}
+
+        {/* Lower Row A: Members with Balance + Recent Leads */}
+        {(canViewBalanceStats || canViewLeadStats) && (
+          <section
+            aria-label="Outstanding balances and recent leads"
+            className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch"
+          >
+            {/* Members with Balance */}
+            {canViewBalanceStats && (
+              <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-4">
+                <div className="flex flex-col gap-3">
+                  <header className="flex items-center justify-between gap-2 pb-3 border-b border-light-outline-variant">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-warning-container text-on-warning-container shrink-0">
+                        <Wallet className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="font-title text-title-md text-light-on-surface truncate">Members with Balance</h2>
+                        <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                          {formatNumberMasked(stats.membersWithBalance, 'membersWithBalance')} members with due · Total: {formatCurrencyMasked(stats.totalBalanceDue, 'totalBalanceDue')}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setActiveTab('balance')}
+                      className="font-label text-label-md text-light-primary hover:underline shrink-0"
+                    >
+                      View All →
+                    </button>
+                  </header>
+
+                  <div className="max-h-[340px] overflow-y-auto custom-scrollbar pr-1">
+                    {membersWithBalanceList.length > 0 ? (
+                      <ul className="divide-y divide-light-outline-variant">
+                        {membersWithBalanceList.map((member) => (
+                          <li
+                            key={member.id}
+                            onClick={() => {
+                              setActiveTab('balance');
+                              toast.success(`Viewing balance details for ${member.name}`);
+                            }}
+                            className="py-3 flex items-center justify-between gap-3 hover:bg-light-surface-container-low/50 px-1 rounded transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <img
+                                src={member.avatar}
+                                alt={member.name}
+                                className="w-9 h-9 rounded-full border border-light-outline-variant object-cover shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="font-label text-label-lg text-light-on-surface truncate">{member.name}</p>
+                                  {member.daysOverdue > 0 && (
+                                    <span className="px-2 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm">
+                                      Overdue {member.daysOverdue}d
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums truncate">
+                                  {member.phone || 'No phone'} · {member.planName}
+                                </p>
+                              </div>
+                            </div>
+                            <span className={`font-mono text-mono-md tabular-nums shrink-0 ${
+                              member.balanceDue > 0 ? 'text-light-error' : 'text-light-on-surface-variant'
+                            }`}>
+                              {formatCurrencyMasked(member.balanceDue, 'balanceDue')}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="text-center py-8">
+                        <div className="inline-flex items-center justify-center w-12 h-12 bg-success-container text-on-success-container rounded-full mb-2">
+                          <CheckCircle className="h-6 w-6" />
+                        </div>
+                        <p className="font-title text-title-md text-light-on-surface">All caught up!</p>
+                        <p className="font-body text-body-sm text-light-on-surface-variant">No members with outstanding balance</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {membersWithBalanceList.length > 0 && (
+                  <footer className="flex items-center justify-between pt-3 border-t border-light-outline-variant">
+                    <span className="font-label text-label-md text-light-on-surface-variant">Total Outstanding</span>
+                    <span className="font-mono text-mono-md text-light-error tabular-nums">
+                      {formatCurrencyMasked(stats.totalBalanceDue, 'totalBalanceDue')}
+                    </span>
+                  </footer>
+                )}
+              </article>
+            )}
+
+            {/* Recent Leads */}
+            {canViewLeadStats && (
+              <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-4">
+                <div className="flex flex-col gap-3">
+                  <header className="flex items-center justify-between gap-2 pb-3 border-b border-light-outline-variant">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-light-surface-container-low text-light-primary shrink-0">
+                        <Target className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="font-title text-title-md text-light-on-surface truncate">Recent Leads</h2>
+                        <p className="font-body text-body-sm text-light-on-surface-variant">Track and manage incoming gym inquiries</p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setActiveTab('leads')}
+                      className="font-label text-label-md text-light-primary hover:underline shrink-0"
+                    >
+                      View All →
+                    </button>
+                  </header>
+
+                  <div className="max-h-[340px] overflow-y-auto custom-scrollbar pr-1">
+                    {recentLeads.length > 0 ? (
+                      <ul className="divide-y divide-light-outline-variant">
+                        {recentLeads.map((lead) => (
+                          <li
+                            key={lead.id}
+                            onClick={() => {
+                              setActiveTab('leads');
+                              setSelectedLeadId(lead.id);
+                              toast.success(`Viewing lead: ${lead.name}`);
+                            }}
+                            className="py-3 flex items-center justify-between gap-3 hover:bg-light-surface-container-low/50 px-1 rounded transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <img
+                                src={lead.avatar}
+                                alt={lead.name}
+                                className="w-9 h-9 rounded-full border border-light-outline-variant object-cover shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="font-label text-label-lg text-light-on-surface truncate">{lead.name}</p>
+                                <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums truncate">
+                                  {lead.phone} · {getLeadStatusLabel(lead.status)}
+                                  {lead.createdAt ? ` · ${new Date(lead.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}
+                                </p>
+                              </div>
+                            </div>
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-md shrink-0 ${
+                              lead.leadQuality === 'hot'
+                                ? 'bg-light-error-container text-light-on-error-container'
+                                : lead.leadQuality === 'cold'
+                                  ? 'bg-light-surface-container text-light-primary'
+                                  : 'bg-warning-container text-on-warning-container'
+                            }`}>
+                              {lead.leadQuality === 'hot' ? 'Hot' : lead.leadQuality === 'cold' ? 'Cold' : 'Warm'}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="text-center py-8">
+                        <div className="inline-flex items-center justify-center w-12 h-12 bg-light-surface-container-low text-light-primary rounded-full mb-2">
+                          <Target className="h-6 w-6" />
+                        </div>
+                        <p className="font-title text-title-md text-light-on-surface">No leads yet</p>
+                        <p className="font-body text-body-sm text-light-on-surface-variant">Start tracking your first lead</p>
+                        <button
+                          onClick={() => setActiveTab('leads')}
+                          className="mt-3 inline-flex items-center gap-1.5 bg-light-primary hover:bg-light-primary-container text-light-on-primary px-3 py-1.5 rounded font-label text-label-md transition-colors"
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          Add Lead
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {recentLeads.length > 0 && (
+                  <footer className="flex items-center justify-between pt-3 border-t border-light-outline-variant">
+                    <span className="font-body text-body-sm text-light-on-surface-variant">New leads need attention</span>
+                    <button
+                      onClick={() => setActiveTab('leads')}
+                      className="font-label text-label-md text-light-primary hover:underline"
+                    >
+                      Manage Leads →
+                    </button>
+                  </footer>
+                )}
+              </article>
+            )}
+          </section>
+        )}
+
+        {/* Lower Row B: Today's Follow-up, Done Follow-ups & Birthday Section */}
+        {(canViewLeadStats || canViewBirthdays) && (
+          <section
+            id="followup-card-section"
+            aria-label="Follow-ups and upcoming birthdays"
+            className={`grid grid-cols-1 ${
+              canViewLeadStats && canViewBirthdays
+                ? 'lg:grid-cols-2 xl:grid-cols-3'
+                : canViewLeadStats
+                  ? 'lg:grid-cols-2'
+                  : 'lg:grid-cols-1'
+            } gap-5 items-stretch transition-all duration-300`}
+          >
+            {/* Today's Follow-ups Card */}
+            {canViewLeadStats && (
+              <FollowUpCard
+                onFollowUpClick={(lead) => {
+                  if (lead && lead.viewAll) {
+                    setActiveTab('leads');
+                  } else if (lead && lead.id) {
+                    setActiveTab('leads');
+                    setSelectedLeadId(lead.id);
+                  }
                 }}
                 onRefresh={() => {
                   refreshDashboard();
                 }}
               />
-            </div>
-          )}
-        </div>
-      )}
-  
-      {/* Row 8: Recent Activities and Classes */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {(canViewMemberStats || canViewRevenueStats) && (
-          <div className="bg-white rounded-xl shadow-sm hover:shadow-md p-4 transition-all">
-            <div className="flex items-center justify-between mb-3.5">
-              <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
-                <div className="bg-indigo-100 p-1.5 rounded-md">
-                  <Activity className="h-4 w-4 text-indigo-600" />
-                </div>
-                Recent Activity
-              </h3>
-            </div>
-            
-            <div className="space-y-2.5">
-              {recentActivities.length > 0 && recentActivities[0]?.member !== 'No activities yet' ? (
-                recentActivities.map((activity) => (
-                  <div key={activity.id} className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded-lg transition-all">
-                    <div className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0 ${getActivityColor(activity.type)}`}>
-                      {activity.avatar || activity.member?.charAt(0) || 'U'}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm text-gray-900 truncate">{activity.member}</p>
-                      <p className="text-xs text-gray-500 truncate">{activity.action}</p>
-                    </div>
-                    <span className="text-[11px] text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full whitespace-nowrap">
-                      {activity.time}
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <p className="text-gray-400 text-xs text-center py-6">No recent activities</p>
-              )}
-            </div>
-          </div>
+            )}
+
+            {/* Done Follow-ups Card (Completed Today) */}
+            {canViewLeadStats && (
+              <DoneFollowUpCard
+                onFollowUpClick={(lead) => {
+                  if (lead && lead.viewAll) {
+                    setActiveTab('leads');
+                  } else if (lead && lead.id) {
+                    setActiveTab('leads');
+                    setSelectedLeadId(lead.id);
+                  }
+                }}
+                onRefresh={() => {
+                  refreshDashboard();
+                }}
+              />
+            )}
+
+            {/* Birthday Card */}
+            {canViewBirthdays && (
+              <div className={canViewLeadStats ? 'col-span-1 lg:col-span-2 xl:col-span-1' : 'col-span-1'}>
+                <BirthdayCard
+                  birthdays={stats.upcomingBirthdays}
+                  gymName={user?.gym_name || user?.gymName || ''}
+                  onMemberClick={(memberId) => {
+                    setSelectedMemberId(null);
+                    setTimeout(() => {
+                      setSelectedMemberId(memberId);
+                      setActiveTab('members');
+                    }, 0);
+                  }}
+                  onStaffClick={() => {
+                    setActiveTab('staff');
+                  }}
+                  onRefresh={() => {
+                    refreshDashboard();
+                  }}
+                />
+              </div>
+            )}
+          </section>
         )}
-  
-        {(canSeeAttendance || canViewMemberStats) && (
-          <div className="bg-white rounded-xl shadow-sm hover:shadow-md p-4 transition-all">
-            <div className="flex items-center justify-between mb-3.5">
-              <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
-                <div className="bg-orange-100 p-1.5 rounded-md">
-                  <CalendarIcon className="h-4 w-4 text-orange-600" />
+
+        {/* Recent Activities and Today's Classes */}
+        <section aria-label="Recent activity and schedule" className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {(canViewMemberStats || canViewRevenueStats) && (
+            <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col gap-3">
+              <header className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-light-surface-container-low text-light-primary">
+                    <Activity className="h-4 w-4" />
+                  </span>
+                  <h3 className="font-title text-title-md text-light-on-surface">Recent Activity</h3>
                 </div>
-                Today's Classes
-              </h3>
-              <button 
-                onClick={() => setActiveTab('classes')}
-                className="text-xs text-blue-600 hover:text-blue-800 font-medium"
-              >
-                Schedule
-              </button>
-            </div>
-            
-            <div className="space-y-2.5">
-              {upcomingClasses.length > 0 ? (
-                upcomingClasses.map((classItem) => (
-                  <div key={classItem.id} className="p-2.5 bg-gradient-to-r from-gray-50 to-gray-100 rounded-lg hover:shadow-xs transition-all">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <h4 className="font-bold text-sm text-gray-900 flex items-center gap-1.5 truncate">
-                        <Dumbbell className="h-3.5 w-3.5 text-blue-500 flex-shrink-0" />
-                        <span className="truncate">{classItem.name}</span>
-                      </h4>
-                      <span className="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium whitespace-nowrap ml-2">
-                        {classItem.attendees || 0}/{classItem.capacity || 20} booked
+              </header>
+
+              <div className="flex flex-col gap-2">
+                {recentActivities.length > 0 && recentActivities[0]?.member !== 'No activities yet' ? (
+                  recentActivities.map((activity) => (
+                    <div key={activity.id} className="flex items-center gap-3 p-2 hover:bg-light-surface-container-low rounded transition-colors">
+                      <div className={`w-9 h-9 rounded-full flex items-center justify-center font-label text-label-md shrink-0 ${getActivityColor(activity.type)}`}>
+                        {activity.avatar || activity.member?.charAt(0) || 'U'}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-label text-label-lg text-light-on-surface truncate">{activity.member}</p>
+                        <p className="font-body text-body-sm text-light-on-surface-variant truncate">{activity.action}</p>
+                      </div>
+                      <span className="font-body text-body-sm text-light-on-surface-variant bg-light-surface-container-low px-2 py-0.5 rounded-full whitespace-nowrap tabular-nums">
+                        {activity.time}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2.5 text-gray-600 text-[11px]">
-                        <span className="flex items-center gap-1">
-                          <ClockIcon className="h-3 w-3" />
-                          {classItem.time}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <User className="h-3 w-3" />
-                          {classItem.trainer || 'TBA'}
+                  ))
+                ) : (
+                  <p className="font-body text-body-sm text-light-on-surface-variant text-center py-6">No recent activities</p>
+                )}
+              </div>
+            </article>
+          )}
+
+          {(canSeeAttendance || canViewMemberStats) && (
+            <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col gap-3">
+              <header className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-light-surface-container-low text-light-secondary">
+                    <CalendarIcon className="h-4 w-4" />
+                  </span>
+                  <h3 className="font-title text-title-md text-light-on-surface">Today's Classes</h3>
+                </div>
+                <button
+                  onClick={() => setActiveTab('classes')}
+                  className="font-label text-label-md text-light-primary hover:underline"
+                >
+                  Schedule →
+                </button>
+              </header>
+
+              <div className="flex flex-col gap-2">
+                {upcomingClasses.length > 0 ? (
+                  upcomingClasses.map((classItem) => (
+                    <div key={classItem.id} className="p-3 bg-light-surface rounded border border-light-outline-variant">
+                      <div className="flex items-center justify-between mb-1">
+                        <h4 className="font-label text-label-lg text-light-on-surface flex items-center gap-1.5 truncate">
+                          <Dumbbell className="h-3.5 w-3.5 text-light-primary shrink-0" />
+                          <span className="truncate">{classItem.name}</span>
+                        </h4>
+                        <span className="font-label text-label-sm bg-light-surface-container-low text-light-primary px-2 py-0.5 rounded-full whitespace-nowrap ml-2 tabular-nums">
+                          {classItem.attendees || 0}/{classItem.capacity || 20} booked
                         </span>
                       </div>
-                      <button className="text-[11px] bg-white px-2 py-0.5 rounded-full text-blue-600 hover:bg-blue-600 hover:text-white transition-colors">
-                        Join
-                      </button>
+                      <div className="flex items-center justify-between font-body text-body-sm text-light-on-surface-variant">
+                        <div className="flex items-center gap-3">
+                          <span className="flex items-center gap-1 tabular-nums">
+                            <ClockIcon className="h-3 w-3" />
+                            {classItem.time}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <User className="h-3 w-3" />
+                            {classItem.trainer || 'TBA'}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => setActiveTab('classes')}
+                          className="font-label text-label-md text-light-primary hover:underline"
+                        >
+                          Join
+                        </button>
+                      </div>
                     </div>
+                  ))
+                ) : (
+                  <div className="text-center py-6">
+                    <CalendarIcon className="h-8 w-8 text-light-outline mx-auto mb-2" />
+                    <p className="font-body text-body-sm text-light-on-surface-variant">No classes scheduled today</p>
+                    <button
+                      onClick={() => setActiveTab('classes')}
+                      className="mt-2 font-label text-label-md text-light-primary hover:underline"
+                    >
+                      Schedule a class →
+                    </button>
                   </div>
-                ))
-              ) : (
-                <div className="text-center py-6">
-                  <CalendarIcon className="h-8 w-8 text-gray-300 mx-auto mb-2" />
-                  <p className="text-gray-400 text-xs">No classes scheduled today</p>
-                  <button 
-                    onClick={() => setActiveTab('classes')}
-                    className="mt-2 text-blue-600 hover:text-blue-700 text-xs font-medium"
-                  >
-                    Schedule a class →
-                  </button>
+                )}
+              </div>
+            </article>
+          )}
+        </section>
+
+        {/* Alerts Section */}
+        {((canViewBalanceStats && stats.overdueCount > 0) || (canViewMemberStats && stats.expiringSoon > 0)) && (
+          <section aria-label="Actionable alerts" className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {canViewBalanceStats && stats.overdueCount > 0 && (
+              <div className="bg-light-error-container/40 border border-light-error-container rounded-md p-4 flex items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <span className="inline-flex items-center justify-center w-9 h-9 rounded bg-light-error-container text-light-on-error-container shrink-0">
+                    <AlertCircle className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h4 className="font-title text-title-md text-light-on-surface">Overdue Payments</h4>
+                    <p className="font-body text-body-sm text-light-on-surface-variant mt-0.5">
+                      {formatNumberMasked(stats.overdueCount, 'overdueCount')} members have overdue payments
+                    </p>
+                  </div>
                 </div>
-              )}
-            </div>
-          </div>
+                <button
+                  onClick={() => setActiveTab('balance')}
+                  className="bg-light-error text-light-on-error px-3 py-1.5 rounded font-label text-label-md shrink-0 hover:opacity-95 transition-opacity"
+                >
+                  View Balance →
+                </button>
+              </div>
+            )}
+
+            {canViewMemberStats && stats.expiringSoon > 0 && (
+              <div className="bg-warning-container/40 border border-warning-container rounded-md p-4 flex items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <span className="inline-flex items-center justify-center w-9 h-9 rounded bg-warning-container text-on-warning-container shrink-0">
+                    <ClockIcon className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h4 className="font-title text-title-md text-light-on-surface">Expiring Memberships</h4>
+                    <p className="font-body text-body-sm text-light-on-surface-variant mt-0.5">
+                      {formatNumberMasked(stats.expiringSoon, 'expiringSoon')} memberships expire within 7 days
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setActiveTab('members')}
+                  className="bg-warning text-on-warning px-3 py-1.5 rounded font-label text-label-md shrink-0 hover:opacity-95 transition-opacity"
+                >
+                  View Members →
+                </button>
+              </div>
+            )}
+          </section>
         )}
       </div>
-  
-      {/* Row 9: Alerts Section */}
-      {(stats.expiringThisMonth > 0 || stats.pendingPayments > 0 || stats.overdueCount > 0) && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {canViewBalanceStats && stats.overdueCount > 0 && (
-            <div className="bg-gradient-to-r from-red-600 to-red-800 rounded-xl p-4 shadow-md text-white">
-              <div className="flex items-start gap-3">
-                <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
-                  <AlertCircle className="h-5 w-5" />
-                </div>
-                <div className="flex-1">
-                  <h4 className="font-bold text-base mb-0.5">Overdue Payments</h4>
-                  <p className="text-white/90 text-xs mb-2.5">{formatNumberMasked(stats.overdueCount, 'overdueCount')} members have overdue payments</p>
-                  <button 
-                    onClick={() => setActiveTab('balance')}
-                    className="bg-white text-red-600 px-3 py-1.5 rounded-md text-xs font-semibold hover:shadow-md transition-all"
-                  >
-                    View Balance →
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-          
-          {canViewMemberStats && stats.expiringSoon > 0 && (
-            <div className="bg-gradient-to-r from-orange-500 to-yellow-600 rounded-xl p-4 shadow-md text-white">
-              <div className="flex items-start gap-3">
-                <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
-                  <ClockIcon className="h-5 w-5" />
-                </div>
-                <div className="flex-1">
-                  <h4 className="font-bold text-base mb-0.5">Expiring Memberships</h4>
-                  <p className="text-white/90 text-xs mb-2.5">{formatNumberMasked(stats.expiringSoon, 'expiringSoon')} memberships expire within 7 days</p>
-                  <button 
-                    onClick={() => setActiveTab('members')}
-                    className="bg-white text-orange-600 px-3 py-1.5 rounded-md text-xs font-semibold hover:shadow-md transition-all"
-                  >
-                    View Members →
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
+    );
+  };
 
   // ─── MAIN RENDER ─────────────────────────────────────────────────────────
+  const userInitials = (user?.full_name || 'U')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('') || 'U';
+
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-light-surface text-light-on-surface font-body antialiased">
       {showCurrencyModal && (
         <CurrencyPickerModal
           onSelect={async (symbol) => {
@@ -2109,137 +2036,126 @@ const Dashboard = () => {
         />
       )}
 
-      {/* Mobile Menu Button */}
-      <button
-        onClick={() => setMobileMenuOpen(true)}
-        className="md:hidden fixed top-4 left-4 z-50 p-2 bg-white rounded-lg shadow-lg"
-      >
-        <Menu className="h-5 w-5" />
-      </button>
-
       {/* Sidebar */}
       <aside className={`
-        fixed top-0 left-0 z-40 h-screen bg-gradient-to-b from-blue-900 to-purple-900 
-        transition-all duration-300 shadow-xl flex flex-col
+        fixed top-0 left-0 z-40 h-screen bg-sidebar-surface text-on-sidebar-surface border-r border-sidebar-active
+        transition-all duration-300 flex flex-col
         ${sidebarCollapsed ? 'w-20' : 'w-64'}
         ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
       `}>
         {/* Logo */}
-        <div className="flex items-center justify-between p-4 border-b border-white/10 flex-shrink-0">
-          {!sidebarCollapsed && (
-            <div className="flex items-center gap-2 cursor-pointer" onClick={goToDashboard}>
-              <Dumbbell className="h-8 w-8 text-white" />
-              <span className="text-white font-bold text-lg">GymMonitor</span>
+        <div className="flex items-center justify-between px-4 py-3.5 border-b border-sidebar-active shrink-0">
+          {!sidebarCollapsed ? (
+            <div className="flex items-center gap-3 cursor-pointer" onClick={goToDashboard}>
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-brand-cobalt text-light-on-primary shrink-0">
+                <Dumbbell className="h-5 w-5" />
+              </span>
+              <span className="font-title text-title-md text-on-sidebar-surface">GymMonitor</span>
             </div>
-          )}
-          {sidebarCollapsed && (
-            <Dumbbell className="h-8 w-8 text-white mx-auto cursor-pointer" onClick={goToDashboard} />
+          ) : (
+            <span
+              className="inline-flex items-center justify-center w-8 h-8 rounded bg-brand-cobalt text-light-on-primary mx-auto cursor-pointer"
+              onClick={goToDashboard}
+            >
+              <Dumbbell className="h-5 w-5" />
+            </span>
           )}
           <button
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="hidden md:block text-white/70 hover:text-white flex-shrink-0"
+            className="hidden md:inline-flex items-center justify-center w-7 h-7 rounded text-sidebar-muted hover:text-on-sidebar-surface hover:bg-sidebar-active shrink-0 transition-colors"
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            {sidebarCollapsed ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+            {sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
           <button
             onClick={() => setMobileMenuOpen(false)}
-            className="md:hidden text-white/70 hover:text-white flex-shrink-0"
+            className="md:hidden inline-flex items-center justify-center w-8 h-8 rounded text-sidebar-muted hover:text-on-sidebar-surface shrink-0"
+            aria-label="Close navigation"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* User Info */}
-        <div className={`p-4 border-b border-white/10 flex-shrink-0 ${sidebarCollapsed ? 'text-center' : ''}`}>
-          <div className={`flex ${sidebarCollapsed ? 'flex-col items-center' : 'items-center gap-3'}`}>
-            <div className="w-10 h-10 rounded-full bg-gradient-to-r from-blue-400 to-purple-500 flex items-center justify-center text-white font-bold flex-shrink-0">
-              {user?.full_name?.charAt(0) || 'U'}
-            </div>
-            {!sidebarCollapsed && (
-              <div className="flex-1 min-w-0">
-                <p className="text-white font-medium truncate">{user?.full_name || 'User'}</p>
-                <p className="text-white/60 text-xs truncate">{user?.email}</p>
-              </div>
-            )}
-          </div>
-        </div>
-
         {/* Navigation */}
-        <div className="flex-1 overflow-y-auto py-3 px-2 custom-scrollbar">
+        <div className="flex-1 overflow-y-auto py-4 px-3 custom-scrollbar">
           {Object.entries(groupedNav).map(([section, items]) => {
             if (items.length === 0) return null;
             
             return (
-              <div key={section} className="mb-3">
+              <div key={section} className="mb-4 flex flex-col gap-0.5">
                 {!sidebarCollapsed && (
-                  <div className="px-3 py-2">
-                    <span className="text-xs font-semibold text-white/40 uppercase tracking-wider">
+                  <div className="px-3 py-1">
+                    <span className="font-label text-label-sm text-sidebar-muted uppercase">
                       {sectionLabels[section] || section}
                     </span>
                   </div>
                 )}
-                {items.map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`
-                      w-full flex items-center gap-3 px-3 py-2.5 rounded-lg
-                      text-white/70 hover:text-white hover:bg-white/10 
-                      transition-all duration-200
-                      ${activeTab === item.id ? 'bg-white/15 text-white shadow-lg' : ''}
-                      ${sidebarCollapsed ? 'justify-center' : ''}
-                      group relative
-                    `}
-                    title={sidebarCollapsed ? item.name : ''}
-                  >
-                    <item.icon className={`h-5 w-5 flex-shrink-0 ${activeTab === item.id ? 'text-blue-400' : ''}`} />
-                    {!sidebarCollapsed && (
-                      <span className="text-sm font-medium truncate">{item.name}</span>
-                    )}
-                    {item.badge && !sidebarCollapsed && (
-                      <span className={`ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full ${item.badgeColor || 'bg-amber-500 text-white'}`}>
-                        {item.badge}
-                      </span>
-                    )}
-                    {sidebarCollapsed && (
-                      <div className="absolute left-full ml-2 px-2 py-1 bg-gray-900 text-white text-xs rounded 
-                                    opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity 
-                                    whitespace-nowrap z-50 shadow-lg">
-                        {item.name} {item.badge ? `(${item.badge})` : ''}
-                      </div>
-                    )}
-                    {activeTab === item.id && !sidebarCollapsed && !item.badge && (
-                      <div className="ml-auto w-1 h-6 bg-blue-400 rounded-full flex-shrink-0" />
-                    )}
-                  </button>
-                ))}
+                {items.map((item) => {
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => {
+                        setActiveTab(item.id);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`
+                        w-full flex items-center gap-3 px-3 py-2 rounded transition-colors duration-150
+                        ${isActive
+                          ? 'bg-sidebar-active text-on-sidebar-surface border-l-2 border-brand-cobalt'
+                          : 'text-sidebar-muted hover:text-on-sidebar-surface hover:bg-sidebar-active'
+                        }
+                        ${sidebarCollapsed ? 'justify-center border-l-0' : ''}
+                        group relative
+                      `}
+                      title={sidebarCollapsed ? item.name : ''}
+                    >
+                      <item.icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? 'text-light-inverse-primary' : ''}`} />
+                      {!sidebarCollapsed && (
+                        <span className="font-label text-label-lg truncate">{item.name}</span>
+                      )}
+                      {item.badge && !sidebarCollapsed && (
+                        <span className={`ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full ${item.badgeColor || 'bg-amber-500 text-white'}`}>
+                          {item.badge}
+                        </span>
+                      )}
+                      {sidebarCollapsed && (
+                        <div className="absolute left-full ml-2 px-2 py-1 bg-sidebar-surface border border-sidebar-active text-on-sidebar-surface text-xs rounded 
+                                      opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity 
+                                      whitespace-nowrap z-50 shadow-lg">
+                          {item.name} {item.badge ? `(${item.badge})` : ''}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             );
           })}
         </div>
 
         {/* Bottom Actions */}
-        <div className="p-3 border-t border-white/10 flex-shrink-0">
+        <div className="p-3 border-t border-sidebar-active shrink-0 flex flex-col gap-1">
           <button
             onClick={() => {
               setActiveTab('profile');
               setMobileMenuOpen(false);
             }}
             className={`
-              w-full flex items-center gap-3 px-3 py-2.5 rounded-lg
-              text-white/70 hover:text-white hover:bg-white/10 transition-all duration-200
-              ${sidebarCollapsed ? 'justify-center' : ''}
+              w-full flex items-center gap-3 px-3 py-2 rounded transition-colors duration-150
+              ${activeTab === 'profile'
+                ? 'bg-sidebar-active text-on-sidebar-surface border-l-2 border-brand-cobalt'
+                : 'text-sidebar-muted hover:text-on-sidebar-surface hover:bg-sidebar-active'
+              }
+              ${sidebarCollapsed ? 'justify-center border-l-0' : ''}
               group relative
             `}
             title={sidebarCollapsed ? 'Profile' : ''}
           >
-            <User className="h-5 w-5 flex-shrink-0" />
-            {!sidebarCollapsed && <span className="text-sm font-medium">Profile</span>}
+            <User className={`h-[18px] w-[18px] shrink-0 ${activeTab === 'profile' ? 'text-light-inverse-primary' : ''}`} />
+            {!sidebarCollapsed && <span className="font-label text-label-lg">Profile</span>}
             {sidebarCollapsed && (
-              <div className="absolute left-full ml-2 px-2 py-1 bg-gray-900 text-white text-xs rounded 
+              <div className="absolute left-full ml-2 px-2 py-1 bg-sidebar-surface border border-sidebar-active text-on-sidebar-surface text-xs rounded 
                             opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity 
                             whitespace-nowrap z-50 shadow-lg">
                 Profile
@@ -2249,17 +2165,17 @@ const Dashboard = () => {
           <button
             onClick={handleLogout}
             className={`
-              w-full flex items-center gap-3 px-3 py-2.5 rounded-lg
-              text-red-300 hover:text-red-400 hover:bg-white/10 transition-all duration-200 mt-1
+              w-full flex items-center gap-3 px-3 py-2 rounded
+              text-sidebar-muted hover:text-light-error-container hover:bg-sidebar-active transition-colors duration-150
               ${sidebarCollapsed ? 'justify-center' : ''}
               group relative
             `}
             title={sidebarCollapsed ? 'Logout' : ''}
           >
-            <LogOut className="h-5 w-5 flex-shrink-0" />
-            {!sidebarCollapsed && <span className="text-sm font-medium">Logout</span>}
+            <LogOut className="h-[18px] w-[18px] shrink-0" />
+            {!sidebarCollapsed && <span className="font-label text-label-lg">Logout</span>}
             {sidebarCollapsed && (
-              <div className="absolute left-full ml-2 px-2 py-1 bg-gray-900 text-white text-xs rounded 
+              <div className="absolute left-full ml-2 px-2 py-1 bg-sidebar-surface border border-sidebar-active text-on-sidebar-surface text-xs rounded 
                             opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity 
                             whitespace-nowrap z-50 shadow-lg">
                 Logout
@@ -2272,7 +2188,7 @@ const Dashboard = () => {
       {/* Mobile overlay */}
       {mobileMenuOpen && (
         <div 
-          className="fixed inset-0 bg-black/50 z-30 md:hidden"
+          className="fixed inset-0 bg-light-on-surface/40 z-30 md:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
@@ -2282,28 +2198,32 @@ const Dashboard = () => {
         transition-all duration-300
         ${sidebarCollapsed ? 'md:ml-20' : 'md:ml-64'}
         ml-0
-        min-h-screen
+        min-h-screen flex flex-col
       `}>
         {/* Header */}
-        <header className="bg-white shadow-sm sticky top-0 z-30">
-          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between px-4 sm:px-6 py-2.5 sm:py-3 gap-2.5 sm:gap-3">
+        <header className="bg-light-surface-container-lowest border-b border-light-outline-variant sticky top-0 z-30">
+          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between px-4 sm:px-6 py-3 gap-3">
             <div className="order-1 flex items-center gap-3 min-w-0 flex-1 lg:flex-initial">
-              <div className="md:hidden flex-shrink-0">
-                <div className="w-10" />
-              </div>
-              <h1 className="text-lg sm:text-xl font-bold text-gray-800 truncate">
+              <button
+                onClick={() => setMobileMenuOpen(true)}
+                className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low shrink-0"
+                aria-label="Open navigation"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <h1 className="font-headline text-headline-md text-light-on-surface truncate">
                 {navigation.find(n => n.id === activeTab)?.name || 'Dashboard'}
               </h1>
             </div>
             
-            <div className="order-3 lg:order-2 w-full lg:flex-1 lg:max-w-xl lg:min-w-[260px]">
+            <div className="order-3 lg:order-2 w-full lg:flex-1 lg:max-w-md lg:min-w-[260px]">
               <SearchBar 
                 onSelect={handleSearchSelect}
                 placeholder="Search members, leads, staff..."
               />
             </div>
             
-            <div className="order-2 lg:order-3 flex items-center gap-2 sm:gap-3 justify-end flex-shrink-0">
+            <div className="order-2 lg:order-3 flex items-center gap-2 sm:gap-3 justify-end shrink-0">
               
               {/* Minor Glowing Plan Expiry Beacon (shows when gym's plan ends in <= 3 days or expired) */}
               {(isExpiringSoon || isExpired) && (
@@ -2318,19 +2238,19 @@ const Dashboard = () => {
                   title={isExpired ? 'Gym subscription has expired!' : `Gym plan ends in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}! Click to view.`}
                   className={`group relative flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold transition-all duration-300 ${
                     isExpired
-                      ? 'bg-rose-50 text-rose-700 border border-rose-300 shadow-[0_0_14px_rgba(244,63,94,0.4)] hover:shadow-[0_0_20px_rgba(244,63,94,0.65)] hover:bg-rose-100'
-                      : 'bg-amber-50 text-amber-800 border border-amber-300 shadow-[0_0_14px_rgba(245,158,11,0.45)] hover:shadow-[0_0_20px_rgba(245,158,11,0.7)] hover:bg-amber-100'
+                      ? 'bg-light-error-container text-light-on-error-container border border-light-error/30 hover:opacity-90'
+                      : 'bg-warning-container text-on-warning-container border border-warning/30 hover:opacity-90'
                   }`}
                 >
-                  <span className="relative flex h-2.5 w-2.5">
+                  <span className="relative flex h-2 w-2">
                     <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                      isExpired ? 'bg-rose-500' : 'bg-amber-500'
+                      isExpired ? 'bg-light-error' : 'bg-warning'
                     }`}></span>
-                    <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
-                      isExpired ? 'bg-rose-600' : 'bg-amber-500'
+                    <span className={`relative inline-flex rounded-full h-2 w-2 ${
+                      isExpired ? 'bg-light-error' : 'bg-warning'
                     }`}></span>
                   </span>
-                  <span className="hidden sm:inline font-medium">
+                  <span className="hidden sm:inline font-label text-label-md">
                     {isExpired ? 'Plan Expired' : `Plan Ends in ${daysRemaining}d`}
                   </span>
                   <span className="sm:hidden font-mono font-bold">
@@ -2339,21 +2259,21 @@ const Dashboard = () => {
                 </button>
               )}
 
-              {/* Hide/Show Values Eye Favicon Toggle */}
+              {/* Hide/Show Values Eye Toggle */}
               <button
                 onClick={toggleHideValues}
-                className={`p-2 rounded-lg relative transition-all duration-200 ${
+                className={`inline-flex items-center justify-center w-9 h-9 rounded border transition-colors ${
                   hideValues 
-                    ? 'bg-amber-100 text-amber-700 hover:bg-amber-200 ring-1 ring-amber-300' 
-                    : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                    ? 'bg-warning-container text-on-warning-container border-warning/40' 
+                    : 'border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low'
                 }`}
                 title={hideValues ? 'Show values' : 'Hide values'}
                 aria-label={hideValues ? 'Show values' : 'Hide values'}
               >
                 {hideValues ? (
-                  <Eye className="h-5 w-5" />
+                  <Eye className="h-[18px] w-[18px]" />
                 ) : (
-                  <EyeOff className="h-5 w-5" />
+                  <EyeOff className="h-[18px] w-[18px]" />
                 )}
               </button>
 
@@ -2362,21 +2282,18 @@ const Dashboard = () => {
                 <button 
                   ref={notifButtonRef}
                   onClick={() => setShowNotifications(prev => !prev)}
-                  className={`p-2 rounded-lg hover:bg-gray-100 relative transition-colors ${
-                    showNotifications ? 'bg-gray-100 text-gray-900' : 'text-gray-600'
+                  className={`inline-flex items-center justify-center w-9 h-9 rounded border relative transition-colors ${
+                    showNotifications
+                      ? 'bg-light-surface-container-low text-light-on-surface border-light-primary'
+                      : 'border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low'
                   }`}
                   title="Notifications"
                 >
-                  <Bell className="h-5 w-5" />
+                  <Bell className="h-[18px] w-[18px]" />
                   {(isExpiringSoon || isExpired || (notificationsData.unread_count > 0)) && (
-                    <span className="absolute top-1 right-1 flex h-2.5 w-2.5">
-                      <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                        isExpired ? 'bg-rose-400' : isExpiringSoon ? 'bg-amber-400' : 'bg-blue-400'
-                      }`}></span>
-                      <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
-                        isExpired ? 'bg-rose-500' : isExpiringSoon ? 'bg-amber-500' : 'bg-blue-500'
-                      }`}></span>
-                    </span>
+                    <span className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${
+                      isExpired ? 'bg-light-error' : isExpiringSoon ? 'bg-warning' : 'bg-light-error'
+                    }`} />
                   )}
                 </button>
 
@@ -2539,20 +2456,20 @@ const Dashboard = () => {
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-2">
-                <div className="text-right hidden sm:block">
-                  <p className="text-sm font-medium text-gray-700">{user?.full_name}</p>
-                  <p className="text-xs text-gray-500 capitalize">{user?.role?.replace('_', ' ')}</p>
-                </div>
+              <div className="flex items-center gap-2.5 pl-2 sm:pl-3 border-l border-light-outline-variant">
                 <button
                   ref={userButtonRef}
                   onClick={() => setShowUserMenu(!showUserMenu)}
-                  className="flex items-center gap-2"
+                  className="flex items-center gap-2.5 text-left"
                 >
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold">
-                    {user?.full_name?.charAt(0) || 'U'}
+                  <div className="w-9 h-9 rounded-full bg-light-primary flex items-center justify-center text-light-on-primary font-label text-label-md shrink-0">
+                    {userInitials}
                   </div>
-                  <ChevronDown className="h-4 w-4 text-gray-500 hidden sm:block" />
+                  <div className="hidden sm:block">
+                    <p className="font-label text-label-md text-light-on-surface leading-tight">{user?.full_name}</p>
+                    <p className="font-body text-body-sm text-light-on-surface-variant capitalize leading-tight">{user?.role?.replace('_', ' ')}</p>
+                  </div>
+                  <ChevronDown className="h-4 w-4 text-light-on-surface-variant hidden sm:block" />
                 </button>
               </div>
             </div>
@@ -2626,7 +2543,7 @@ const Dashboard = () => {
         </header>
 
         {/* Page Content */}
-        <div className="p-4 sm:p-5 md:p-6">
+        <div className={`flex-1 p-4 sm:p-5 md:p-6 ${activeTab === 'dashboard' ? 'max-w-[1440px] w-full mx-auto' : ''}`}>
           <PageNoticeBanner page={activeTab} />
           {activeTab === 'dashboard' && renderDashboard()}
           {activeTab === 'members' && canSeeMembers && (
@@ -2688,18 +2605,18 @@ const Dashboard = () => {
         </div>
 
         {/* Footer */}
-        <footer className="bg-white border-t border-gray-200 py-4 px-6 mt-6">
-          <div className="flex flex-wrap items-center justify-center gap-4 text-sm text-gray-500">
+        <footer className="bg-light-surface-container-lowest border-t border-light-outline-variant py-4 px-6 mt-auto">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-sm text-light-on-surface-variant">
             <div className="flex items-center gap-2">
-              <MessageCircle className="h-4 w-4 text-green-600" />
+              <MessageCircle className="h-4 w-4 text-success" />
               <span>Support WhatsApp:</span>
-              <a href="https://wa.me/919041300884" className="text-green-600 hover:text-green-700">+91-9041300884</a>
+              <a href="https://wa.me/919041300884" className="text-success hover:underline">+91-9041300884</a>
             </div>
-            <span className="text-gray-300">|</span>
+            <span className="text-light-outline-variant">|</span>
             <div className="flex items-center gap-2">
-              <Mail className="h-4 w-4 text-red-500" />
+              <Mail className="h-4 w-4 text-light-error" />
               <span>Email:</span>
-              <a href="mailto:info@maskottchentechnology.com" className="text-blue-600 hover:text-blue-700">info@maskottchentenology.com</a>
+              <a href="mailto:info@maskottchentechnology.com" className="text-light-primary hover:underline">info@maskottchentenology.com</a>
             </div>
           </div>
         </footer>
