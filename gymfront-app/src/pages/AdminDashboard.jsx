@@ -1,5 +1,5 @@
 // src/pages/AdminDashboard.jsx — COMPLETE
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Users, Building2, Activity, CheckCircle, XCircle, Settings,
@@ -699,12 +699,54 @@ const AdminDashboard = ({ defaultTab }) => {
     }
   }, []);
 
+  const loadedTabsRef = useRef({});
+  const [tabLoading, setTabLoading] = useState(false);
+
+  const loadTabData = useCallback(async (tab, force = false) => {
+    const needsGyms = tab === 'gyms' || tab === 'plan-upgrades' || tab === 'page-notices';
+    const targetKey = needsGyms ? 'gyms' : tab;
+    const supportedTabs = ['gyms', 'users', 'staff', 'plans', 'memberships', 'leads', 'expenses'];
+    if (!supportedTabs.includes(targetKey)) return;
+    if (!force && loadedTabsRef.current[targetKey]) return;
+
+    setTabLoading(true);
+    try {
+      if (targetKey === 'gyms') {
+        const res = await api.get('/admin/gyms?limit=1000');
+        setGyms(res.data || []);
+      } else if (targetKey === 'users') {
+        const res = await api.get('/admin/users?limit=1000');
+        setUsers(res.data || []);
+      } else if (targetKey === 'staff') {
+        const res = await api.get('/admin/staff?limit=1000');
+        setStaff(res.data || []);
+      } else if (targetKey === 'plans') {
+        const res = await api.get('/admin/plans?limit=1000');
+        setPlans(res.data || []);
+      } else if (targetKey === 'memberships') {
+        const res = await api.get('/admin/memberships?limit=1000');
+        setMemberships(res.data || []);
+      } else if (targetKey === 'leads') {
+        const res = await api.get('/admin/leads?limit=1000');
+        setLeads(res.data || []);
+      } else if (targetKey === 'expenses') {
+        const res = await api.get('/admin/expenses?limit=1000');
+        setExpenses(res.data || []);
+      }
+      loadedTabsRef.current[targetKey] = true;
+    } catch (err) {
+      console.error(`Error loading ${targetKey}:`, err);
+    } finally {
+      setTabLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (user && user.role !== 'super_admin') navigate('/dashboard');
   }, [user, navigate]);
 
   useEffect(() => {
-    fetchAllData();
+    fetchAllData(false);
     fetchWhatsAppStatus();
     fetchEmailStatus();
     fetchUnreadChats();
@@ -713,59 +755,31 @@ const AdminDashboard = ({ defaultTab }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    loadTabData(selectedTab);
+  }, [selectedTab, loadTabData]);
+
   const fetchAllData = async (showToast = false) => {
+    const isInitialLoad = !stats || Object.keys(stats).length === 0;
     if (showToast) setRefreshing(true);
-    else setLoading(true);
+    else if (isInitialLoad) setLoading(true);
     try {
-      const [statsR, gymsR, usersR, membersR, staffR, plansR, membershipsR, paymentsR, leadsR, expensesR] = await Promise.all([
-        api.get('/admin/dashboard/stats').catch(() => ({ data: null })),
-        api.get('/admin/gyms?limit=1000').catch(() => ({ data: [] })),
-        api.get('/admin/users?limit=1000').catch(() => ({ data: [] })),
-        api.get('/admin/members?skip=0&limit=50&paginate=true').catch(() => ({ data: [] })),
-        api.get('/admin/staff?limit=1000').catch(() => ({ data: [] })),
-        api.get('/admin/plans?limit=1000').catch(() => ({ data: [] })),
-        api.get('/admin/memberships?limit=1000').catch(() => ({ data: [] })),
-        api.get('/admin/payments?skip=0&limit=50&paginate=true').catch(() => ({ data: [] })),
-        api.get('/admin/leads?limit=1000').catch(() => ({ data: [] })),
-        api.get('/admin/expenses?limit=1000').catch(() => ({ data: [] })),
-      ]);
+      loadedTabsRef.current = {};
+      const statsR = await api.get('/admin/dashboard/stats').catch(() => ({ data: null }));
       if (statsR.data) setStats(statsR.data);
-      if (gymsR.data) setGyms(gymsR.data);
-      if (usersR.data) setUsers(usersR.data);
-      if (membersR.data) {
-        if (Array.isArray(membersR.data)) {
-          setMembers(membersR.data);
-          const hTotal = parseInt(membersR.headers?.['x-total-count'], 10);
-          setMembersTotal(!isNaN(hTotal) ? hTotal : (statsR.data?.total_members_across_gyms || membersR.data.length));
-        } else {
-          setMembers(membersR.data.items || []);
-          setMembersTotal(membersR.data.total ?? statsR.data?.total_members_across_gyms ?? 0);
-        }
-      }
-      if (staffR.data) setStaff(staffR.data);
-      if (plansR.data) setPlans(plansR.data);
-      if (membershipsR.data) setMemberships(membershipsR.data);
-      if (paymentsR.data) {
-        if (Array.isArray(paymentsR.data)) {
-          setPayments(paymentsR.data);
-          const hTotal = parseInt(paymentsR.headers?.['x-total-count'], 10);
-          setPaymentsTotal(!isNaN(hTotal) ? hTotal : (statsR.data?.total_payments || paymentsR.data.length));
-          setPaymentsTotalAmount(paymentsR.data.reduce((acc, p) => acc + (p.amount || 0), 0));
-        } else {
-          setPayments(paymentsR.data.items || []);
-          setPaymentsTotal(paymentsR.data.total ?? statsR.data?.total_payments ?? 0);
-          setPaymentsTotalAmount(paymentsR.data.total_amount ?? paymentsR.data.items?.reduce((acc, p) => acc + (p.amount || 0), 0) ?? 0);
-        }
-      }
-      if (leadsR.data) setLeads(leadsR.data);
-      if (expensesR.data) setExpenses(expensesR.data);
 
-      await Promise.all([
-        fetchWhatsAppStatus(),
-        fetchEmailStatus(),
-      ]);
-
-      if (showToast) toast.success('Data refreshed!');
+      if (selectedTab !== 'overview') {
+        await loadTabData(selectedTab, true);
+      }
+      if (showToast) {
+        await Promise.all([
+          fetchWhatsAppStatus(),
+          fetchEmailStatus(),
+        ]);
+        if (selectedTab === 'members') await fetchMembersPage(memberPage, searchTerm);
+        if (selectedTab === 'payments') await fetchPaymentsPage(paymentPage, searchTerm);
+        toast.success('Data refreshed!');
+      }
     } catch (err) {
       console.error('Error fetching data:', err);
       toast.error('Failed to load data');
@@ -1136,12 +1150,12 @@ const AdminDashboard = ({ defaultTab }) => {
     { id: 'users', name: 'Users', icon: Users, count: stats?.total_users ?? users.length },
     { id: 'members', name: 'Members', icon: User, count: stats?.total_members_across_gyms ?? membersTotal ?? members.length },
     { id: 'staff', name: 'Staff', icon: Shield, count: stats?.total_staff_across_gyms ?? staff.length },
-    { id: 'plans', name: 'Plans', icon: Award, count: plans.length },
-    { id: 'memberships', name: 'Memberships', icon: CreditCard, count: memberships.length },
+    { id: 'plans', name: 'Plans', icon: Award, count: stats?.total_plans ?? (plans.length || null) },
+    { id: 'memberships', name: 'Memberships', icon: CreditCard, count: stats?.total_memberships ?? (memberships.length || null) },
     { id: 'plan-upgrades', name: 'Upgraded Members', icon: TrendingUp, count: stats?.total_upgrades ?? null },
-    { id: 'payments', name: 'Payments', icon: DollarSign, count: stats?.total_payments ?? paymentsTotal ?? payments.length },
-    { id: 'leads', name: 'Leads', icon: Target, count: leads.length },
-    { id: 'expenses', name: 'Expenses', icon: Wallet, count: expenses.length },
+    { id: 'payments', name: 'Payments', icon: DollarSign, count: stats?.total_payments ?? (paymentsTotal || payments.length || null) },
+    { id: 'leads', name: 'Leads', icon: Target, count: stats?.total_leads ?? (leads.length || null) },
+    { id: 'expenses', name: 'Expenses', icon: Wallet, count: stats?.total_expenses ?? (expenses.length || null) },
     { id: 'attendance', name: 'Attendance', icon: Clock, count: null },
     { id: 'irregular-members', name: 'Irregular Members', icon: AlertTriangle, count: null },
     { id: 'whatsapp-chat', name: 'WhatsApp Chats', icon: MessageCircle, count: unreadChatCount > 0 ? unreadChatCount : null },
@@ -1391,6 +1405,12 @@ const AdminDashboard = ({ defaultTab }) => {
 
         {/* Main content */}
         <main className="px-3 sm:px-4 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6">
+          {tabLoading && selectedTab !== 'overview' && (
+            <div className="flex items-center gap-2 text-xs text-purple-300 bg-purple-900/20 border border-purple-700/40 rounded-lg px-3 py-2">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>Loading {selectedTab} records...</span>
+            </div>
+          )}
           {/* OVERVIEW */}
           {selectedTab === 'overview' && (
             <div className="space-y-6">
@@ -1407,20 +1427,20 @@ const AdminDashboard = ({ defaultTab }) => {
                 <StatCard icon={Shield} label="Staff" value={stats.total_staff_across_gyms || 0}
                   sub={`${stats.active_staff || 0} active`} color="orange"
                   onClick={() => setSelectedTab('staff')} />
-                <StatCard icon={Award} label="Plans" value={plans.length}
-                  sub={`${plans.filter((p) => p.is_active).length} active`} color="yellow"
+                <StatCard icon={Award} label="Plans" value={stats.total_plans ?? plans.length}
+                  sub={`${stats.active_plans ?? plans.filter((p) => p.is_active).length} active`} color="yellow"
                   onClick={() => setSelectedTab('plans')} />
-                <StatCard icon={CreditCard} label="Memberships" value={memberships.length}
-                  sub={`${memberships.filter((m) => m.status === 'active').length} active`} color="pink"
+                <StatCard icon={CreditCard} label="Memberships" value={stats.total_memberships ?? memberships.length}
+                  sub={`${stats.active_memberships ?? memberships.filter((m) => m.status === 'active').length} active`} color="pink"
                   onClick={() => setSelectedTab('memberships')} />
-                <StatCard icon={DollarSign} label="Payments" value={payments.length}
-                  sub={`Total: ${formatCurrency(payments.reduce((acc, p) => acc + (p.amount || 0), 0))}`} color="green"
+                <StatCard icon={DollarSign} label="Payments" value={stats.total_payments ?? payments.length}
+                  sub={`Total: ${formatCurrency(stats.total_revenue ?? payments.reduce((acc, p) => acc + (p.amount || 0), 0))}`} color="green"
                   onClick={() => setSelectedTab('payments')} />
-                <StatCard icon={Target} label="Leads" value={leads.length}
-                  sub={`${leads.filter((l) => l.status === 'new').length} new`} color="orange"
+                <StatCard icon={Target} label="Leads" value={stats.total_leads ?? leads.length}
+                  sub={`${stats.new_leads ?? leads.filter((l) => l.status === 'new').length} new`} color="orange"
                   onClick={() => setSelectedTab('leads')} />
-                <StatCard icon={Wallet} label="Expenses" value={expenses.length}
-                  sub={`Total: ${formatCurrency(expenses.reduce((acc, e) => acc + (e.amount || 0), 0))}`} color="red"
+                <StatCard icon={Wallet} label="Expenses" value={stats.total_expenses ?? expenses.length}
+                  sub={`Total: ${formatCurrency(stats.total_expenses_amount ?? expenses.reduce((acc, e) => acc + (e.amount || 0), 0))}`} color="red"
                   onClick={() => setSelectedTab('expenses')} />
                 <StatCard icon={UserCheck} label="Verified Owners" value={stats.verified_owners || 0}
                   sub={`of ${stats.gym_owners || 0} owners`} color="blue" />

@@ -21,6 +21,7 @@ import EditPaymentModal from './EditPaymentModal';
 import CameraCapture from './CameraCapture';
 import { parseUtcDate } from '../utils/dateUtils';
 import { useAuth } from '../context/AuthContext';
+import { usePermissions } from '../hooks/usePermissions';
 
 // ============================================================
 // HELPER: Properly format currency (ALL AMOUNTS IN RUPEES)
@@ -205,7 +206,9 @@ const ProfileImageEditor = ({
   onImageUpdated,
   thumbnailImageUrl,
   profileImageUrl,
-  onImageZoom
+  onImageZoom,
+  canEditPhoto = true,
+  onPermissionDenied
 }) => {
   const fileInputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
@@ -458,7 +461,13 @@ const ProfileImageEditor = ({
         <div className="flex flex-wrap gap-1.5 mt-0.5">
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              if (!canEditPhoto) {
+                if (onPermissionDenied) onPermissionDenied();
+                return;
+              }
+              fileInputRef.current?.click();
+            }}
             disabled={uploading}
             className="text-[10px] text-blue-600 hover:text-blue-800 font-medium flex items-center gap-0.5 disabled:opacity-50"
             title="Upload photo from files"
@@ -477,7 +486,13 @@ const ProfileImageEditor = ({
           </button>
           <button
             type="button"
-            onClick={() => setShowCamera(true)}
+            onClick={() => {
+              if (!canEditPhoto) {
+                if (onPermissionDenied) onPermissionDenied();
+                return;
+              }
+              setShowCamera(true);
+            }}
             disabled={uploading}
             className="text-[10px] text-emerald-600 hover:text-emerald-800 font-medium flex items-center gap-0.5 disabled:opacity-50"
             title="Take photo using webcam"
@@ -488,7 +503,13 @@ const ProfileImageEditor = ({
           {member?.profile_image && (
             <button
               type="button"
-              onClick={() => setShowDeleteConfirm(true)}
+              onClick={() => {
+                if (!canEditPhoto) {
+                  if (onPermissionDenied) onPermissionDenied();
+                  return;
+                }
+                setShowDeleteConfirm(true);
+              }}
               disabled={deleting}
               className="text-[10px] text-red-600 hover:text-red-800 font-medium flex items-center gap-0.5 disabled:opacity-50"
             >
@@ -640,12 +661,38 @@ const CategoryFilter = ({ selectedCategory, onSelect, countMap = {} }) => {
 // ============================================================
 const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [], onClose, onUpdate }) => {
   let user = null;
+  let userRole = null;
   try {
     const auth = useAuth();
     user = auth?.user;
+    userRole = auth?.userRole;
   } catch (e) {
     // Fallback if rendered outside AuthProvider
   }
+  const { hasPermission } = usePermissions();
+  const effectiveRole = (user?.role || userRole || (typeof window !== 'undefined' ? localStorage.getItem('user_role') : '') || '').toLowerCase();
+  const isAdmin = effectiveRole === 'gym_owner' || effectiveRole === 'super_admin' || hasPermission('*');
+  const isReadOnlyProfile = !isAdmin && hasPermission('view_member_profile_readonly');
+
+  const denyProfilePermission = useCallback(() => {
+    toast.error('Permission not allowed', { id: 'permission-not-allowed' });
+  }, []);
+
+  const canPerformProfileAction = useCallback((...requiredPermissions) => {
+    if (isAdmin) return true;
+    if (isReadOnlyProfile) return false;
+    if (requiredPermissions.length === 0) return true;
+    return requiredPermissions.some((perm) => hasPermission(perm));
+  }, [isAdmin, isReadOnlyProfile, hasPermission]);
+
+  const guardProfileAction = useCallback((...requiredPermissions) => {
+    if (canPerformProfileAction(...requiredPermissions)) {
+      return true;
+    }
+    denyProfilePermission();
+    return false;
+  }, [canPerformProfileAction, denyProfilePermission]);
+
   const effectiveCurrencySymbol = user?.currency_symbol || currencySymbol || '₹';
 
   const normalizedInitial = initialMember ? {
@@ -840,6 +887,10 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   const [idProofModalOpen, setIdProofModalOpen] = useState(false);
 
   const handleIdProofUpload = async (e) => {
+    if (!guardProfileAction()) {
+      if (idProofInputRef.current) idProofInputRef.current.value = '';
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -1057,11 +1108,13 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
           
           if (newStatus && newStatus !== session.status) {
             session.status = newStatus;
-            api.post(`/gym/pt/personal-training/${session.id}/update-status`, {
-              status: newStatus
-            }).catch((err) => {
-              console.error(`Failed to update PT session ${session.id}:`, err);
-            });
+            if (!isReadOnlyProfile) {
+              api.post(`/gym/pt/personal-training/${session.id}/update-status`, {
+                status: newStatus
+              }).catch((err) => {
+                console.error(`Failed to update PT session ${session.id}:`, err);
+              });
+            }
           }
         }
       }
@@ -1136,6 +1189,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   };
 
   const handlePayAddon = (addon) => {
+    if (!guardProfileAction('create_payment')) return;
     setSelectedAddonForPayment(addon);
     setAddonPaymentAmount('');
     setAddonPaymentMethod('cash');
@@ -1214,6 +1268,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
 
   // ===== TOGGLE DEVICE ACCESS =====
   const handleToggleDeviceAccess = async () => {
+    if (!guardProfileAction('sync_to_device')) return;
     if (!member?.device_user_id) {
       toast.error('Member is not synced to device yet. Please sync first.');
       return;
@@ -1259,6 +1314,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   // ===== FREEZE FUNCTIONS =====
   const handleFreezeSubmit = async (e) => {
     e.preventDefault();
+    if (!guardProfileAction('edit_member')) return;
     
     if (!member?.current_membership) {
       toast.error('No active membership to freeze');
@@ -1318,6 +1374,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   };
 
   const handleCancelFreeze = async (freezeId) => {
+    if (!guardProfileAction('edit_member')) return;
     if (!window.confirm('Are you sure you want to cancel this freeze? The membership end date will be reverted.')) {
       return;
     }
@@ -1345,6 +1402,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
 
   // ===== EDIT FUNCTIONS =====
   const handleEditClick = () => {
+    if (!guardProfileAction('edit_member')) return;
     setIsEditing(true);
     if (member) {
       setEditFormData({
@@ -1440,6 +1498,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   };
 
   const handleEditPaymentClick = () => {
+    if (!guardProfileAction('edit_member', 'create_payment')) return;
     if (member?.current_membership) {
       const curr = member.current_membership;
       const amountPaid = curr.amount_paid || 0;
@@ -1594,6 +1653,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   };
 
   const handleDeletePayment = async (paymentId, paymentAmount) => {
+    if (!guardProfileAction('delete_payment')) return;
     if (!window.confirm(`Are you sure you want to delete this payment of ${formatCurrency(paymentAmount)}?`)) {
       return;
     }
@@ -1654,6 +1714,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   };
 
   const handleDeleteMembership = async (membership) => {
+    if (!guardProfileAction('edit_member')) return;
     if (!membership?.id) return;
     const planName = membership.plan?.name || 'Membership Plan';
     const dateRange = `${formatDate(membership.start_date)} – ${formatDate(membership.end_date)}`;
@@ -1691,6 +1752,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   };
 
   const handleActivateMembership = async (membership) => {
+    if (!guardProfileAction('edit_member')) return;
     if (!membership?.id) return;
     const planName = membership.plan?.name || 'Membership Plan';
     const dateRange = `${formatDate(membership.start_date)} – ${formatDate(membership.end_date)}`;
@@ -1713,6 +1775,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
 
   // ===== MEMBERSHIP EDIT FUNCTIONS =====
   const handleEditMembershipClick = () => {
+    if (!guardProfileAction('edit_member')) return;
     if (plans.length === 0) {
       fetchPlans();
     }
@@ -1880,6 +1943,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
 
   // ===== COMMENT FUNCTIONS WITH CATEGORY =====
   const handleAddComment = async () => {
+    if (!guardProfileAction()) return;
     if (!newComment.trim()) {
       toast.error('Please enter a comment');
       return;
@@ -1942,6 +2006,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   };
 
   const handleDeleteComment = async (commentId) => {
+    if (!guardProfileAction()) return;
     if (!window.confirm('Are you sure you want to delete this comment?')) {
       return;
     }
@@ -2412,6 +2477,8 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
               thumbnailImageUrl={thumbnailImageUrl}
               profileImageUrl={profileImageUrl}
               onImageZoom={() => setIsImageZoomed(true)}
+              canEditPhoto={canPerformProfileAction()}
+              onPermissionDenied={denyProfilePermission}
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -2435,6 +2502,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                 {member?.member_app_id ? (
                   <button
                     onClick={() => {
+                      if (!guardProfileAction('edit_member')) return;
                       setAppIdInput(member.member_app_id || '');
                       setShowConnectAppModal(true);
                     }}
@@ -2447,6 +2515,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                 ) : (
                   <button
                     onClick={() => {
+                      if (!guardProfileAction('edit_member')) return;
                       setAppIdInput('');
                       setShowConnectAppModal(true);
                     }}
@@ -2860,7 +2929,10 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
           <div className="flex flex-wrap justify-end gap-1.5">
             {currentMembership && !hasActiveFreeze && (
               <button
-                onClick={() => setShowTransferModal(true)}
+                onClick={() => {
+                  if (!guardProfileAction('edit_member')) return;
+                  setShowTransferModal(true);
+                }}
                 className="flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-[10px] font-medium"
                 title="Transfer this membership to another person"
               >
@@ -2871,7 +2943,10 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
 
             {currentMembership && !hasActiveFreeze && (
               <button
-                onClick={() => setShowFreezeModal(true)}
+                onClick={() => {
+                  if (!guardProfileAction('edit_member')) return;
+                  setShowFreezeModal(true);
+                }}
                 className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-[10px] font-medium"
               >
                 <Snowflake className="h-3 w-3" />
@@ -2904,6 +2979,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
 
             <button
               onClick={() => {
+                if (!guardProfileAction('edit_member')) return;
                 setAppIdInput(member.member_app_id || '');
                 setShowConnectAppModal(true);
               }}
@@ -2949,6 +3025,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
             {currentMembership && !isEditingPayment && (
               <button
                 onClick={() => {
+                  if (!guardProfileAction('edit_member', 'create_payment')) return;
                   const memPayment = payments?.find(p => p.membership_id === currentMembership.id) || payments?.[0];
                   if (memPayment && memPayment.id) {
                     setSelectedPaymentForEdit({
@@ -2986,6 +3063,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
             {currentMembership && !isEditingMembership && !isEditingPayment && !isEditing && (
               <button
                 onClick={() => {
+                  if (!guardProfileAction('edit_member')) return;
                   if (!plans || plans.length === 0) fetchPlans();
                   setShowUpgradeModal(true);
                 }}
@@ -3814,6 +3892,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                     ) : (
                       <button
                         onClick={() => {
+                          if (!guardProfileAction('edit_member')) return;
                           setAppIdInput('');
                           setShowConnectAppModal(true);
                         }}
@@ -3926,6 +4005,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                   <button
                     type="button"
                     onClick={() => {
+                      if (!guardProfileAction('edit_member')) return;
                       if (!plans || plans.length === 0) fetchPlans();
                       setShowUpgradeModal(true);
                     }}
@@ -4078,7 +4158,10 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                 />
                 <button
                   type="button"
-                  onClick={() => idProofInputRef.current?.click()}
+                  onClick={() => {
+                    if (!guardProfileAction()) return;
+                    idProofInputRef.current?.click();
+                  }}
                   disabled={uploadingIdProof}
                   className="text-[10px] text-blue-600 hover:text-blue-800 font-medium flex items-center gap-1 hover:underline disabled:opacity-50"
                 >
@@ -4443,6 +4526,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                             <button
                               type="button"
                               onClick={() => {
+                                if (!guardProfileAction('edit_member', 'create_payment')) return;
                                 setSelectedPaymentForEdit({
                                   ...payment,
                                   member_name: payment.member_name || member?.full_name,

@@ -13,6 +13,7 @@ const DEFAULT_PERMISSION_GROUPS = {
     { id: 'edit_member', label: 'Edit Member', description: 'Update member information' },
     { id: 'delete_member', label: 'Delete Member', description: 'Remove members from system' },
     { id: 'view_member_profile', label: 'View Member Profile', description: 'View detailed member profiles' },
+    { id: 'view_member_profile_readonly', label: 'View Member Profile (Read-Only)', description: 'View member profile details without editing or clicking modify actions' },
     { id: 'export_members', label: 'Export Members', description: 'Export member data to CSV' },
   ],
   'Membership Management': [
@@ -305,8 +306,10 @@ const StaffPermissionsModal = ({ isOpen, onClose, staff, onUpdate }) => {
 
   // ─── TOGGLE ALL IN CATEGORY ────────────────────────────────────────────
   const toggleAllInCategory = (categoryName, permissions) => {
-    const permIds = permissions.map(p => p.id);
-    const allSelected = permIds.every(id => selectedPermissions.includes(id));
+    const permIds = permissions
+      .map(p => p.id)
+      .filter(id => id !== 'view_member_profile_readonly');
+    const allSelected = permIds.length > 0 && permIds.every(id => selectedPermissions.includes(id));
     
     if (allSelected) {
       setSelectedPermissions(prev => prev.filter(p => !permIds.includes(p)));
@@ -463,15 +466,17 @@ const StaffPermissionsModal = ({ isOpen, onClose, staff, onUpdate }) => {
                   <button
                     type="button"
                     onClick={() => {
-                      if (selectedPermissions.length === allPermissionIds.length) {
+                      const selectableIds = allPermissionIds.filter(id => id !== 'view_member_profile_readonly');
+                      const allSelectableChosen = selectableIds.every(id => selectedPermissions.includes(id));
+                      if (allSelectableChosen) {
                         setSelectedPermissions([]);
                       } else {
-                        setSelectedPermissions([...allPermissionIds]);
+                        setSelectedPermissions([...selectableIds]);
                       }
                     }}
                     className="text-sm text-purple-600 hover:text-purple-700 font-medium"
                   >
-                    {selectedPermissions.length === allPermissionIds.length ? 'Deselect All' : 'Select All'}
+                    {allPermissionIds.filter(id => id !== 'view_member_profile_readonly').every(id => selectedPermissions.includes(id)) ? 'Deselect All' : 'Select All'}
                   </button>
                 </div>
               </div>
