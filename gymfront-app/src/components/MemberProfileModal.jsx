@@ -207,7 +207,7 @@ const ProfileImageEditor = ({
   thumbnailImageUrl,
   profileImageUrl,
   onImageZoom,
-  canEditPhoto = true,
+  canDeletePhoto = true,
   onPermissionDenied
 }) => {
   const fileInputRef = useRef(null);
@@ -461,13 +461,7 @@ const ProfileImageEditor = ({
         <div className="flex flex-wrap gap-1.5 mt-0.5">
           <button
             type="button"
-            onClick={() => {
-              if (!canEditPhoto) {
-                if (onPermissionDenied) onPermissionDenied();
-                return;
-              }
-              fileInputRef.current?.click();
-            }}
+            onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
             className="text-[10px] text-blue-600 hover:text-blue-800 font-medium flex items-center gap-0.5 disabled:opacity-50"
             title="Upload photo from files"
@@ -486,13 +480,7 @@ const ProfileImageEditor = ({
           </button>
           <button
             type="button"
-            onClick={() => {
-              if (!canEditPhoto) {
-                if (onPermissionDenied) onPermissionDenied();
-                return;
-              }
-              setShowCamera(true);
-            }}
+            onClick={() => setShowCamera(true)}
             disabled={uploading}
             className="text-[10px] text-emerald-600 hover:text-emerald-800 font-medium flex items-center gap-0.5 disabled:opacity-50"
             title="Take photo using webcam"
@@ -504,7 +492,7 @@ const ProfileImageEditor = ({
             <button
               type="button"
               onClick={() => {
-                if (!canEditPhoto) {
+                if (!canDeletePhoto) {
                   if (onPermissionDenied) onPermissionDenied();
                   return;
                 }
@@ -1321,12 +1309,25 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
       return;
     }
 
+    const today = getIstTodayKey();
+    const ongoingFreeze = freezeHistory.find((f) => {
+      if (f.status !== 'active') return false;
+      const endKey = getIstDateKey(f.end_date);
+      return !endKey || endKey >= today;
+    });
+    if (ongoingFreeze) {
+      toast.error(
+        `Membership is already frozen (${formatDate(ongoingFreeze.start_date)} – ${formatDate(ongoingFreeze.end_date)}). Please cancel the active freeze or wait until it ends before freezing again.`,
+        { duration: 5000 }
+      );
+      return;
+    }
+
     if (!freezeStartDate || !freezeEndDate) {
       toast.error('Please select both start and end dates');
       return;
     }
 
-    const today = new Date().toISOString().split('T')[0];
     if (freezeStartDate < today) {
       toast.error('Start date cannot be in the past');
       return;
@@ -1349,10 +1350,10 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
 
       const response = await api.post('/gym/memberships/freeze', freezeData);
       
-      const freezeDays = (new Date(freezeEndDate) - new Date(freezeStartDate)) / (1000 * 60 * 60 * 24);
+      const freezeDays = Math.round((new Date(freezeEndDate) - new Date(freezeStartDate)) / (1000 * 60 * 60 * 24));
       
       toast.success(`✅ Membership frozen for ${freezeDays} days!`);
-      toast.success(`📅 Membership extended to ${new Date(response.data.new_end_date).toLocaleDateString()}`);
+      toast.success(`📅 Membership extended to ${formatDate(response.data.new_end_date)}`);
       
       setFreezeStartDate('');
       setFreezeEndDate('');
@@ -1367,7 +1368,11 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
       
     } catch (error) {
       console.error('Freeze error:', error);
-      toast.error(error.response?.data?.detail || 'Failed to freeze membership');
+      const detail = error.response?.data?.detail;
+      const errorMsg = typeof detail === 'string'
+        ? detail
+        : (detail?.message || 'Failed to freeze membership');
+      toast.error(errorMsg, { duration: 5000 });
     } finally {
       setFreezing(false);
     }
@@ -2447,7 +2452,21 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
   const profileImageUrl = getImageUrl(member.profile_image, member.full_name);
   const thumbnailImageUrl = getThumbnailUrl(member.profile_image, member.full_name);
 
-  const activeFreeze = freezeHistory.find(f => f.status === 'active');
+  const freezeTodayKey = getIstTodayKey();
+  const isFreezeCurrentlyActive = (freeze) => {
+    if (!freeze || freeze.status !== 'active') return false;
+    const endKey = getIstDateKey(freeze.end_date);
+    return !endKey || endKey >= freezeTodayKey;
+  };
+  const getEffectiveFreezeStatus = (freeze) => {
+    if (!freeze) return 'expired';
+    if (freeze.status === 'active') {
+      const endKey = getIstDateKey(freeze.end_date);
+      if (endKey && endKey < freezeTodayKey) return 'expired';
+    }
+    return freeze.status;
+  };
+  const activeFreeze = freezeHistory.find(isFreezeCurrentlyActive);
   const hasActiveFreeze = !!activeFreeze;
   
   const memberStatus = getMemberStatus();
@@ -2477,7 +2496,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
               thumbnailImageUrl={thumbnailImageUrl}
               profileImageUrl={profileImageUrl}
               onImageZoom={() => setIsImageZoomed(true)}
-              canEditPhoto={canPerformProfileAction()}
+              canDeletePhoto={canPerformProfileAction()}
               onPermissionDenied={denyProfilePermission}
             />
             <div className="min-w-0 flex-1">
@@ -2941,16 +2960,32 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
               </button>
             )}
 
-            {currentMembership && !hasActiveFreeze && (
+            {currentMembership && (
               <button
                 onClick={() => {
                   if (!guardProfileAction('edit_member')) return;
+                  if (hasActiveFreeze) {
+                    toast.error(
+                      `Membership is already frozen (${formatDate(activeFreeze.start_date)} – ${formatDate(activeFreeze.end_date)}). Please cancel the active freeze or wait until it ends before freezing again.`,
+                      { duration: 5000 }
+                    );
+                    return;
+                  }
                   setShowFreezeModal(true);
                 }}
-                className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-[10px] font-medium"
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg transition-colors text-[10px] font-medium ${
+                  hasActiveFreeze
+                    ? 'bg-blue-100 text-blue-700 border border-blue-300 hover:bg-blue-200'
+                    : 'bg-blue-600 text-white hover:bg-blue-700'
+                }`}
+                title={
+                  hasActiveFreeze
+                    ? `Currently frozen (${formatDate(activeFreeze.start_date)} – ${formatDate(activeFreeze.end_date)})`
+                    : 'Freeze this membership'
+                }
               >
                 <Snowflake className="h-3 w-3" />
-                Freeze
+                {hasActiveFreeze ? 'Frozen' : 'Freeze'}
               </button>
             )}
 
@@ -3168,7 +3203,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                         type="date"
                         value={freezeStartDate}
                         onChange={(e) => setFreezeStartDate(e.target.value)}
-                        min={new Date().toISOString().split('T')[0]}
+                        min={getIstTodayKey()}
                         className="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-blue-500 focus:border-blue-500"
                         required
                       />
@@ -3181,7 +3216,7 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                         type="date"
                         value={freezeEndDate}
                         onChange={(e) => setFreezeEndDate(e.target.value)}
-                        min={freezeStartDate || new Date().toISOString().split('T')[0]}
+                        min={freezeStartDate || getIstTodayKey()}
                         className="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-blue-500 focus:border-blue-500"
                         required
                       />
@@ -3626,11 +3661,13 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
               </div>
             ) : freezeHistory.length > 0 ? (
               <div className="space-y-2">
-                {freezeHistory.map((freeze) => (
+                {freezeHistory.map((freeze) => {
+                  const effectiveStatus = getEffectiveFreezeStatus(freeze);
+                  return (
                   <div key={freeze.id} className={`rounded-lg p-3 border ${
-                    freeze.status === 'active' 
+                    effectiveStatus === 'active' 
                       ? 'bg-blue-50 border-blue-200' 
-                      : freeze.status === 'cancelled'
+                      : effectiveStatus === 'cancelled'
                       ? 'bg-red-50 border-red-200'
                       : 'bg-gray-50 border-gray-200'
                   }`}>
@@ -3643,12 +3680,12 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                         }`}>
                           {freeze.freeze_type === 'medical' ? '🏥 Medical' : '📅 Regular'}
                         </span>
-                        {getFreezeStatusBadge(freeze.status)}
+                        {getFreezeStatusBadge(effectiveStatus)}
                         <span className="text-[10px] text-gray-400">
                           {freeze.freeze_days}d
                         </span>
                       </div>
-                      {freeze.status === 'active' && (
+                      {effectiveStatus === 'active' && (
                         <button
                           onClick={() => handleCancelFreeze(freeze.id)}
                           disabled={cancellingFreeze === freeze.id}
@@ -3692,7 +3729,8 @@ const MemberProfileModal = ({ memberId, initialMember = null, initialPlans = [],
                       {freeze.created_by_name && ` by ${freeze.created_by_name}`}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="text-center py-4">

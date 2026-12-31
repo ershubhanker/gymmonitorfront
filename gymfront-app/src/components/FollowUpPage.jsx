@@ -14,7 +14,7 @@ import api from '../services/api';
 import toast from 'react-hot-toast';
 import { useCache, CACHE_KEYS } from '../context/CacheContext';
 import { useNavigate } from 'react-router-dom';
-import { parseUtcDate } from '../utils/dateUtils';
+import { parseUtcDate, toDatetimeLocal as toDateTimeLocal } from '../utils/dateUtils';
 
 // ─── Status Badge Component ───────────────────────────────────────────────
 const StatusBadge = ({ status }) => {
@@ -60,18 +60,10 @@ const QualityBadge = ({ quality }) => {
   );
 };
 
-// ─── Helper: Format date for datetime-local input ──────────────────────────
-const toDateTimeLocal = (dateStr) => {
-  if (!dateStr) return '';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '';
+// ─── Helper: Format Date as local YYYY-MM-DD (avoids UTC day shift) ───────
+const formatLocalDateInput = (d = new Date()) => {
   const pad = (n) => String(n).padStart(2, '0');
-  const year = d.getFullYear();
-  const month = pad(d.getMonth() + 1);
-  const day = pad(d.getDate());
-  const hours = pad(d.getHours());
-  const minutes = pad(d.getMinutes());
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
 // ─── Helper: Quick Date Presets ───────────────────────────────────────────
@@ -140,8 +132,8 @@ const FollowUpPage = ({ onFollowUpClick, onRefresh }) => {
 
   // ─── Filters ────────────────────────────────────────────────────────────
   const [filters, setFilters] = useState({
-    startDate: new Date().toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0],
+    startDate: formatLocalDateInput(new Date()),
+    endDate: formatLocalDateInput(new Date()),
     status: 'all',
     quality: 'all',
     assignedTo: 'all',
@@ -192,34 +184,34 @@ const FollowUpPage = ({ onFollowUpClick, onRefresh }) => {
 
     switch (preset) {
       case 'today':
-        startDate = today.toISOString().split('T')[0];
-        endDate = today.toISOString().split('T')[0];
+        startDate = formatLocalDateInput(today);
+        endDate = formatLocalDateInput(today);
         break;
       case 'tomorrow':
         const tomorrow = new Date(today);
         tomorrow.setDate(tomorrow.getDate() + 1);
-        startDate = tomorrow.toISOString().split('T')[0];
-        endDate = tomorrow.toISOString().split('T')[0];
+        startDate = formatLocalDateInput(tomorrow);
+        endDate = formatLocalDateInput(tomorrow);
         break;
       case 'week':
-        startDate = today.toISOString().split('T')[0];
+        startDate = formatLocalDateInput(today);
         const weekEnd = new Date(today);
         weekEnd.setDate(weekEnd.getDate() + 7);
-        endDate = weekEnd.toISOString().split('T')[0];
+        endDate = formatLocalDateInput(weekEnd);
         break;
       case 'next_week':
         const nextWeekStart = new Date(today);
         nextWeekStart.setDate(nextWeekStart.getDate() + 7);
         const nextWeekEnd = new Date(today);
         nextWeekEnd.setDate(nextWeekEnd.getDate() + 14);
-        startDate = nextWeekStart.toISOString().split('T')[0];
-        endDate = nextWeekEnd.toISOString().split('T')[0];
+        startDate = formatLocalDateInput(nextWeekStart);
+        endDate = formatLocalDateInput(nextWeekEnd);
         break;
       case 'month':
-        startDate = today.toISOString().split('T')[0];
+        startDate = formatLocalDateInput(today);
         const monthEnd = new Date(today);
         monthEnd.setDate(monthEnd.getDate() + 30);
-        endDate = monthEnd.toISOString().split('T')[0];
+        endDate = formatLocalDateInput(monthEnd);
         break;
       default:
         return;
@@ -369,6 +361,7 @@ const FollowUpPage = ({ onFollowUpClick, onRefresh }) => {
 
       clearCachePattern('followups_');
       clearCachePattern('done_followups_');
+      clearCache(CACHE_KEYS.FOLLOWUPS_TODAY);
       fetchFollowups(true);
       fetchDoneFollowups(true);
 
@@ -380,6 +373,7 @@ const FollowUpPage = ({ onFollowUpClick, onRefresh }) => {
       setShowEditModal(false);
       setLeadToEdit(null);
       invalidateCache();
+      window.dispatchEvent(new CustomEvent('leadUpdated', { detail: { leadId } }));
       if (onRefresh) onRefresh();
     } catch (err) {
       console.error('Error updating follow-up details:', err);
@@ -593,6 +587,7 @@ const FollowUpPage = ({ onFollowUpClick, onRefresh }) => {
       toast.success('Follow-up activity recorded in history!');
       clearCachePattern('followups_');
       clearCachePattern('done_followups_');
+      clearCache(CACHE_KEYS.FOLLOWUPS_TODAY);
       fetchFollowups(true);
       fetchDoneFollowups(true);
 
@@ -600,6 +595,7 @@ const FollowUpPage = ({ onFollowUpClick, onRefresh }) => {
       if (refreshed) setSelectedLead(refreshed);
 
       invalidateCache();
+      window.dispatchEvent(new CustomEvent('leadUpdated', { detail: { leadId } }));
     } catch (err) {
       console.error('Error logging history note:', err);
       toast.error(err.response?.data?.detail || 'Failed to log note');
@@ -661,9 +657,10 @@ const FollowUpPage = ({ onFollowUpClick, onRefresh }) => {
 
   // ─── Clear Filters ─────────────────────────────────────────────────────
   const clearFilters = () => {
+    const todayStr = formatLocalDateInput(new Date());
     setFilters({
-      startDate: new Date().toISOString().split('T')[0],
-      endDate: new Date().toISOString().split('T')[0],
+      startDate: todayStr,
+      endDate: todayStr,
       status: 'all',
       quality: 'all',
       assignedTo: 'all',
@@ -1157,8 +1154,9 @@ const FollowUpPage = ({ onFollowUpClick, onRefresh }) => {
               </thead>
               <tbody className="bg-white divide-y divide-gray-100">
                 {followups.map((lead) => {
-                  const isOverdue = lead.next_follow_up && new Date(lead.next_follow_up) < new Date();
-                  const isToday = lead.next_follow_up && new Date(lead.next_follow_up).toDateString() === new Date().toDateString();
+                  const fuDate = parseUtcDate(lead.next_follow_up);
+                  const isOverdue = fuDate && fuDate < new Date();
+                  const isToday = fuDate && fuDate.toDateString() === new Date().toDateString();
                   const isSelected = selectedFollowups.includes(lead.id);
 
                   return (
@@ -2079,7 +2077,8 @@ const QuickRescheduleModal = ({ lead, onClose, onConfirm }) => {
           <div className="bg-gray-50 rounded-xl p-3 border border-gray-200 text-xs">
             <span className="text-gray-500">Currently Scheduled:</span>
             <p className="text-sm font-semibold text-gray-900 mt-0.5">
-              {lead.next_follow_up ? new Date(lead.next_follow_up).toLocaleString('en-IN', {
+              {lead.next_follow_up ? (parseUtcDate(lead.next_follow_up) || new Date(lead.next_follow_up)).toLocaleString('en-IN', {
+                timeZone: 'Asia/Kolkata',
                 day: 'numeric',
                 month: 'short',
                 year: 'numeric',

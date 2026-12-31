@@ -24,6 +24,7 @@ import {
 import api from '../services/api';
 import toast from 'react-hot-toast';
 import { useCache, CACHE_KEYS } from '../context/CacheContext';
+import { parseUtcDate, toDatetimeLocal } from '../utils/dateUtils';
 
 const FollowUpCard = ({ 
   onFollowUpClick, 
@@ -31,7 +32,7 @@ const FollowUpCard = ({
   onCountChange,
   autoRefreshInterval = 60000 // 1 minute
 }) => {
-  const { getCache, setCache } = useCache();
+  const { getCache, setCache, clearCache, clearCachePattern } = useCache();
   const initialCached = getCache(CACHE_KEYS.FOLLOWUPS_TODAY);
   const [followups, setFollowups] = useState(() => initialCached?.followups || []);
   const [loading, setLoading] = useState(() => !initialCached);
@@ -100,6 +101,8 @@ const FollowUpCard = ({
       setProcessingId(leadId);
       await api.put(`/gym/followups/${leadId}/complete`);
       toast.success('Follow-up marked as completed!');
+      clearCache(CACHE_KEYS.FOLLOWUPS_TODAY);
+      clearCachePattern('followups_');
       fetchFollowups();
       window.dispatchEvent(new CustomEvent('followupCompleted', { detail: { leadId } }));
       if (onRefresh) onRefresh();
@@ -118,6 +121,8 @@ const FollowUpCard = ({
         next_follow_up: newDate.toISOString()
       });
       toast.success('Follow-up rescheduled!');
+      clearCache(CACHE_KEYS.FOLLOWUPS_TODAY);
+      clearCachePattern('followups_');
       fetchFollowups();
       window.dispatchEvent(new CustomEvent('followupCompleted', { detail: { leadId } }));
       if (onRefresh) onRefresh();
@@ -182,14 +187,16 @@ const FollowUpCard = ({
 
   const formatFollowUpTime = (date) => {
     if (!date) return 'No time set';
-    const d = new Date(date);
+    const d = parseUtcDate(date);
+    if (!d || isNaN(d.getTime())) return 'No time set';
     const now = new Date();
     const isToday = d.toDateString() === now.toDateString();
     
     if (isToday) {
-      return `Today at ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}`;
+      return `Today at ${d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })}`;
     }
     return d.toLocaleString('en-IN', { 
+      timeZone: 'Asia/Kolkata',
       day: 'numeric', 
       month: 'short',
       hour: 'numeric',
@@ -200,7 +207,9 @@ const FollowUpCard = ({
 
   const isFollowUpOverdue = (date) => {
     if (!date) return false;
-    return new Date(date) < new Date();
+    const d = parseUtcDate(date);
+    if (!d || isNaN(d.getTime())) return false;
+    return d < new Date();
   };
 
   const displayFollowups = showAll ? followups : followups.slice(0, 5);
@@ -399,10 +408,11 @@ const FollowUpCard = ({
                     <div className="p-3 bg-light-surface-container-lowest rounded border border-light-outline-variant" onClick={(e) => e.stopPropagation()}>
                       <div className="flex flex-wrap items-center gap-2">
                         <input
+                          key={`${lead.id}-${lead.next_follow_up || ''}`}
                           type="datetime-local"
                           className="flex-1 min-w-[160px] px-2.5 py-1.5 border border-light-outline-variant rounded text-xs bg-light-surface-container-low text-light-on-surface focus:outline-none focus:ring-1 focus:ring-light-primary focus:border-light-primary"
-                          defaultValue={lead.next_follow_up ? new Date(lead.next_follow_up).toISOString().slice(0, 16) : ''}
-                          min={new Date().toISOString().slice(0, 16)}
+                          defaultValue={toDatetimeLocal(lead.next_follow_up)}
+                          min={toDatetimeLocal(new Date())}
                           id={`reschedule-${lead.id}`}
                         />
                         <button

@@ -100,6 +100,7 @@ const LeadProfileModal = ({ lead, onClose, onUpdate }) => {
       await api.put(`/gym/leads/${lead.id}`, { next_follow_up: isoValue });
       toast.success(isoValue ? 'Next follow-up scheduled!' : 'Next follow-up cleared');
       setLeadDetail(prev => prev ? { ...prev, next_follow_up: isoValue } : prev);
+      window.dispatchEvent(new CustomEvent('leadUpdated', { detail: { leadId: lead.id } }));
       fetchLeadDetail();
       if (onUpdate) onUpdate();
     } catch (error) {
@@ -131,6 +132,7 @@ const LeadProfileModal = ({ lead, onClose, onUpdate }) => {
 
       toast.success('Comment added successfully');
       setNewComment('');
+      window.dispatchEvent(new CustomEvent('leadUpdated', { detail: { leadId: lead.id } }));
       fetchLeadDetail();
       if (onUpdate) onUpdate();
     } catch (error) {
@@ -147,6 +149,7 @@ const LeadProfileModal = ({ lead, onClose, onUpdate }) => {
       await api.put(`/gym/leads/${lead.id}`, { status: newStatus });
       toast.success(`Status updated to ${STATUS_CONFIG[newStatus]?.label || newStatus}`);
       setLeadDetail(prev => prev ? { ...prev, status: newStatus } : prev);
+      window.dispatchEvent(new CustomEvent('leadUpdated', { detail: { leadId: lead.id } }));
       fetchLeadDetail();
       if (onUpdate) onUpdate();
     } catch (error) {

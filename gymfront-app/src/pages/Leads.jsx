@@ -15,6 +15,8 @@ import MemberModal from '../components/MemberModal';
 import LeadProfileModal from '../components/LeadProfileModal';
 import LeadBulkImportModal from '../components/LeadBulkImportModal';
 import { usePermissions } from '../hooks/usePermissions';
+import { useCache } from '../context/CacheContext';
+import { parseUtcDate, formatDate as formatUtcDate, formatDateTime as formatUtcDateTime, toDatetimeLocal } from '../utils/dateUtils';
 
 // Try to import QRCode, but don't fail if not available
 let QRCode;
@@ -73,31 +75,24 @@ const EMPTY_FORM = {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const formatDate = (dt) => {
-  if (!dt) return '—';
-  return new Date(dt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-};
+const formatDate = (dt) => formatUtcDate(dt);
 
-const formatDateTime = (dt) => {
-  if (!dt) return '—';
-  return new Date(dt).toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-};
+const formatDateTime = (dt) => formatUtcDateTime(dt);
 
 const formatFollowUp = (dt) => {
   if (!dt) return null;
-  const d = new Date(dt);
+  const d = parseUtcDate(dt);
+  if (!d || isNaN(d.getTime())) return null;
   const now = new Date();
-  const diff = Math.ceil((d - now) / (1000 * 60 * 60 * 24));
-  if (diff < 0) return { label: 'Overdue', color: 'text-red-600' };
-  if (diff === 0) return { label: 'Today', color: 'text-orange-600' };
-  if (diff === 1) return { label: 'Tomorrow', color: 'text-yellow-600' };
-  return { label: formatDate(dt), color: 'text-gray-500' };
+  const targetDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dayDiff = Math.round((targetDay - todayStart) / (1000 * 60 * 60 * 24));
+  if (dayDiff < 0 || (dayDiff === 0 && d < now)) {
+    return { label: 'Overdue', color: 'text-red-600' };
+  }
+  if (dayDiff === 0) return { label: 'Today', color: 'text-orange-600' };
+  if (dayDiff === 1) return { label: 'Tomorrow', color: 'text-yellow-600' };
+  return { label: formatDate(d), color: 'text-gray-500' };
 };
 
 // ── Lead Quality Badge ──────────────────────────────────────────────────────
@@ -396,7 +391,7 @@ const LeadModal = ({ lead, onClose, onSave }) => {
       assigned_to: lead.assigned_to ?? '',
       created_date: lead.created_date || lead.created_at?.split('T')[0] || '',  // ✅ ADD THIS
       next_follow_up: lead.next_follow_up
-        ? new Date(lead.next_follow_up).toISOString().slice(0, 16)
+        ? toDatetimeLocal(lead.next_follow_up)
         : '',
     }
     : { ...EMPTY_FORM }
@@ -455,7 +450,7 @@ const LeadModal = ({ lead, onClose, onSave }) => {
       ...form,
       age: form.age ? parseInt(form.age) : null,
       budget: form.budget ? parseFloat(form.budget) : null,
-      next_follow_up: form.next_follow_up || null,
+      next_follow_up: form.next_follow_up ? new Date(form.next_follow_up).toISOString() : null,
       assigned_to: form.assigned_to ? parseInt(form.assigned_to) : null,
       email: form.email || null,
       created_date: form.created_date || null,  // ✅ ADD THIS
@@ -754,6 +749,7 @@ const ActionsMenu = ({ lead, onEdit, onDelete, onStatusChange, onConvert, onQual
 
 const Leads = () => {
   const { hasPermission, loading: permissionsLoading } = usePermissions();
+  const { invalidateFollowupsCache } = useCache();
   const [leads, setLeads] = useState([]);
   const [stats, setStats] = useState({ total: 0, new: 0, contacted: 0, interested: 0, converted: 0 });
   const [loading, setLoading] = useState(true);
@@ -1749,7 +1745,12 @@ const Leads = () => {
         <LeadModal
           lead={editLead}
           onClose={() => { setShowModal(false); setEditLead(null); }}
-          onSave={() => { fetchLeads(); fetchStaffStats(); }}
+          onSave={() => {
+            invalidateFollowupsCache();
+            window.dispatchEvent(new CustomEvent('leadUpdated'));
+            fetchLeads();
+            fetchStaffStats();
+          }}
         />
       )}
 
@@ -1775,7 +1776,11 @@ const Leads = () => {
             setShowProfileModal(false);
             setSelectedLead(null);
           }}
-          onUpdate={() => { fetchLeads(); fetchStaffStats(); }}
+          onUpdate={() => {
+            invalidateFollowupsCache();
+            fetchLeads();
+            fetchStaffStats();
+          }}
         />
       )}
 
